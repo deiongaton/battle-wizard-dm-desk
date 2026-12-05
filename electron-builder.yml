@@ -1,0 +1,48 @@
+appId: com.mythwright.desktop
+productName: Mythwright
+copyright: Copyright © 2026
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+asar: true
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  differentialPackage: false
+  shortcutName: Mythwright
+  artifactName: ${productName}-Setup-${version}.${ext}
+portable:
+  artifactName: ${productName}-Portable-${version}.${ext}
+linux:
+  icon: build/icon.png
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  category: Game
+  artifactName: ${productName}-${version}-linux.${ext}
+mac:
+  icon: build/icon.png
+  category: public.app-category.role-playing-games
+  target:
+    - target: zip
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  identity: null

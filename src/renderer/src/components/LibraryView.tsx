@@ -1,0 +1,481 @@
+import { useMemo, useState } from 'react';
+import {
+  createEmptyCombat,
+  createEncounter,
+  createPc,
+  createStatBlock,
+  duplicateCombat,
+  duplicateEncounter,
+  duplicatePc,
+  duplicateStatBlock,
+  saveCombat,
+  saveEncounter,
+  savePc,
+  saveStat,
+} from '../../../shared/model';
+import { formatXp, parseCr, statXp } from '../../../shared/rules';
+import type { Combat, Encounter, PlayerCharacter, StatBlock } from '../../../shared/types';
+import { useLibrary, type Section } from '../store';
+import { Modal } from './Modal';
+
+type CrBand = 'all' | '0-1' | '2-4' | '5-10' | '11-16' | '17+';
+
+export function LibraryView() {
+  const store = useLibrary();
+  const { library } = store;
+  const [rename, setRename] = useState<{ section: Section; id: string; name: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ section: Section; id: string; name: string; detail: string } | null>(null);
+
+  const askRename = (section: Section, id: string, name: string) => setRename({ section, id, name });
+  const askDelete = (section: Section, id: string, name: string, detail: string) => setPendingDelete({ section, id, name, detail });
+
+  const commitRename = () => {
+    if (!rename) return;
+    const name = rename.name.trim();
+    if (!name) return;
+    store.update((lib) => {
+      if (rename.section === 'statBlocks') {
+        const stat = lib.statBlocks.find((entry) => entry.id === rename.id);
+        return stat ? saveStat(lib, { ...stat, name }) : lib;
+      }
+      if (rename.section === 'encounters') {
+        const encounter = lib.encounters.find((entry) => entry.id === rename.id);
+        return encounter ? saveEncounter(lib, { ...encounter, name }) : lib;
+      }
+      if (rename.section === 'pcs') {
+        const pc = lib.pcs.find((entry) => entry.id === rename.id);
+        return pc ? savePc(lib, { ...pc, name }) : lib;
+      }
+      const combat = lib.combats.find((entry) => entry.id === rename.id);
+      return combat ? saveCombat(lib, { ...combat, name }) : lib;
+    });
+    setRename(null);
+  };
+
+  const commitDelete = () => {
+    if (!pendingDelete) return;
+    const { section, id } = pendingDelete;
+    store.update((lib) => {
+      if (section === 'statBlocks') return { ...lib, statBlocks: lib.statBlocks.filter((entry) => entry.id !== id) };
+      if (section === 'encounters') return { ...lib, encounters: lib.encounters.filter((entry) => entry.id !== id) };
+      if (section === 'pcs') {
+        return {
+          ...lib,
+          pcs: lib.pcs.filter((entry) => entry.id !== id),
+          encounters: lib.encounters.map((encounter) => ({
+            ...encounter,
+            pcIds: encounter.pcIds.filter((pcId) => pcId !== id),
+          })),
+        };
+      }
+      return { ...lib, combats: lib.combats.filter((entry) => entry.id !== id) };
+    });
+    setPendingDelete(null);
+  };
+
+  return (
+    <div className="library" data-testid="library">
+      <div className="library-intro">
+        <h2>The library</h2>
+        <p>Everything you save lives here: creatures, encounters, characters, and fights in progress. The file on disk is only the drawer underneath.</p>
+      </div>
+      <div className="library-grid">
+        <StatSection
+          stats={library.statBlocks}
+          onOpen={store.openStat}
+          onCreate={() => {
+            const stat = createStatBlock();
+            store.update((lib) => saveStat(lib, stat));
+            store.openStat(stat.id);
+          }}
+          onRename={(stat) => askRename('statBlocks', stat.id, stat.name)}
+          onDuplicate={(stat) => store.update((lib) => saveStat(lib, duplicateStatBlock(stat)))}
+          onDelete={(stat) => {
+            const used = library.encounters.filter((encounter) => encounter.creatures.some((row) => row.statBlockId === stat.id)).length;
+            askDelete(
+              'statBlocks',
+              stat.id,
+              stat.name,
+              used
+                ? `It is used in ${used} encounter${used === 1 ? '' : 's'}. Those rows will show as missing. Combats already started keep their copy.`
+                : 'Combats already started keep their own copy.',
+            );
+          }}
+        />
+        <EncounterSection
+          encounters={library.encounters}
+          stats={library.statBlocks}
+          pcs={library.pcs}
+          onOpen={store.openEncounter}
+          onCreate={() => {
+            const encounter = createEncounter();
+            store.update((lib) => saveEncounter(lib, encounter));
+            store.openEncounter(encounter.id);
+          }}
+          onRename={(encounter) => askRename('encounters', encounter.id, encounter.name)}
+          onDuplicate={(encounter) => store.update((lib) => saveEncounter(lib, duplicateEncounter(encounter)))}
+          onDelete={(encounter) =>
+            askDelete('encounters', encounter.id, encounter.name, 'Combats already started from this encounter are kept.')
+          }
+        />
+        <PcSection
+          pcs={library.pcs}
+          onOpen={store.openPc}
+          onCreate={() => {
+            const pc = createPc();
+            store.update((lib) => savePc(lib, pc));
+            store.openPc(pc.id);
+          }}
+          onRename={(pc) => askRename('pcs', pc.id, pc.name)}
+          onDuplicate={(pc) => store.update((lib) => savePc(lib, duplicatePc(pc)))}
+          onDelete={(pc) =>
+            askDelete(
+              'pcs',
+              pc.id,
+              pc.name,
+              'They leave every encounter roster. A combat that already includes them keeps that copy.',
+            )
+          }
+        />
+        <CombatSection
+          combats={library.combats}
+          onOpen={store.openCombat}
+          onCreate={() => {
+            const combat = createEmptyCombat();
+            store.update((lib) => saveCombat(lib, combat));
+            store.openCombat(combat.id);
+          }}
+          onRename={(combat) => askRename('combats', combat.id, combat.name)}
+          onDuplicate={(combat) => store.update((lib) => saveCombat(lib, duplicateCombat(combat)))}
+          onDelete={(combat) => askDelete('combats', combat.id, combat.name, 'The in-progress tracker state will be lost.')}
+        />
+      </div>
+      {rename ? (
+        <Modal title="Rename" onClose={() => setRename(null)}>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              commitRename();
+            }}
+          >
+            <label className="field">
+              <span>Name</span>
+              <input autoFocus value={rename.name} onChange={(event) => setRename({ ...rename, name: event.target.value })} />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="btn leather" onClick={() => setRename(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn brass">
+                Rename
+              </button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+      {pendingDelete ? (
+        <Modal title={`Delete ${pendingDelete.name}?`} onClose={() => setPendingDelete(null)}>
+          <p>{pendingDelete.detail}</p>
+          <div className="modal-actions">
+            <button type="button" className="btn leather" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn danger" onClick={commitDelete}>
+              Delete
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function StatSection({
+  stats,
+  onOpen,
+  onCreate,
+  onRename,
+  onDuplicate,
+  onDelete,
+}: {
+  stats: StatBlock[];
+  onOpen: (id: string) => void;
+  onCreate: () => void;
+  onRename: (stat: StatBlock) => void;
+  onDuplicate: (stat: StatBlock) => void;
+  onDelete: (stat: StatBlock) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [band, setBand] = useState<CrBand>('all');
+  const [sort, setSort] = useState<'name' | 'cr'>('name');
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return stats
+      .filter((stat) => {
+        if (band !== 'all' && crBand(stat.cr) !== band) return false;
+        if (!q) return true;
+        return `${stat.name} ${stat.size} ${stat.type} ${stat.alignment} ${stat.cr}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : (parseCr(a.cr) ?? 0) - (parseCr(b.cr) ?? 0)));
+  }, [stats, query, band, sort]);
+
+  return (
+    <section className="library-section" data-testid="library-stats">
+      <header>
+        <h3>Stat blocks</h3>
+        <button type="button" className="btn brass small" onClick={onCreate}>
+          New
+        </button>
+      </header>
+      <div className="filters">
+        <input aria-label="Search stat blocks" placeholder="Search name, type, CR" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <select aria-label="Filter by challenge" value={band} onChange={(event) => setBand(event.target.value as CrBand)}>
+          <option value="all">All CR</option>
+          <option value="0-1">CR 0–1</option>
+          <option value="2-4">CR 2–4</option>
+          <option value="5-10">CR 5–10</option>
+          <option value="11-16">CR 11–16</option>
+          <option value="17+">CR 17+</option>
+        </select>
+        <select aria-label="Sort stat blocks" value={sort} onChange={(event) => setSort(event.target.value as 'name' | 'cr')}>
+          <option value="name">Name</option>
+          <option value="cr">Challenge</option>
+        </select>
+      </div>
+      <div className="entry-list">
+        {visible.length === 0 ? <p className="empty">No stat blocks match.</p> : null}
+        {visible.map((stat) => (
+          <article key={stat.id} className="entry">
+            <div>
+              <h4>{stat.name}</h4>
+              <p>
+                {stat.size} {stat.type} · CR {stat.cr || '0'} · {formatXp(statXp(stat))} XP
+              </p>
+            </div>
+            <Actions
+              openLabel="Open"
+              onOpen={() => onOpen(stat.id)}
+              onRename={() => onRename(stat)}
+              onDuplicate={() => onDuplicate(stat)}
+              onDelete={() => onDelete(stat)}
+            />
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function EncounterSection({
+  encounters,
+  stats,
+  pcs,
+  onOpen,
+  onCreate,
+  onRename,
+  onDuplicate,
+  onDelete,
+}: {
+  encounters: Encounter[];
+  stats: StatBlock[];
+  pcs: PlayerCharacter[];
+  onOpen: (id: string) => void;
+  onCreate: () => void;
+  onRename: (encounter: Encounter) => void;
+  onDuplicate: (encounter: Encounter) => void;
+  onDelete: (encounter: Encounter) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const visible = encounters.filter((encounter) => {
+    const names = encounter.creatures
+      .map((row) => stats.find((stat) => stat.id === row.statBlockId)?.name ?? '')
+      .concat(encounter.pcIds.map((id) => pcs.find((pc) => pc.id === id)?.name ?? ''));
+    return `${encounter.name} ${encounter.notes} ${names.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase());
+  });
+  return (
+    <section className="library-section" data-testid="library-encounters">
+      <header>
+        <h3>Encounters</h3>
+        <button type="button" className="btn brass small" onClick={onCreate}>
+          New
+        </button>
+      </header>
+      <div className="filters">
+        <input aria-label="Search encounters" placeholder="Search encounters" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </div>
+      <div className="entry-list">
+        {visible.length === 0 ? <p className="empty">No encounters yet. Build one and it stays in this list.</p> : null}
+        {visible.map((encounter) => {
+          const creatures = encounter.creatures.reduce((sum, row) => sum + row.count, 0);
+          const party = encounter.pcIds.length;
+          return (
+            <article key={encounter.id} className="entry">
+              <div>
+                <h4>{encounter.name}</h4>
+                <p>
+                  {creatures} creature{creatures === 1 ? '' : 's'} · {party} character{party === 1 ? '' : 's'}
+                </p>
+              </div>
+              <Actions
+                openLabel="Open"
+                onOpen={() => onOpen(encounter.id)}
+                onRename={() => onRename(encounter)}
+                onDuplicate={() => onDuplicate(encounter)}
+                onDelete={() => onDelete(encounter)}
+              />
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function PcSection({
+  pcs,
+  onOpen,
+  onCreate,
+  onRename,
+  onDuplicate,
+  onDelete,
+}: {
+  pcs: PlayerCharacter[];
+  onOpen: (id: string) => void;
+  onCreate: () => void;
+  onRename: (pc: PlayerCharacter) => void;
+  onDuplicate: (pc: PlayerCharacter) => void;
+  onDelete: (pc: PlayerCharacter) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const visible = pcs.filter((pc) => `${pc.name} ${pc.notes}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <section className="library-section" data-testid="library-pcs">
+      <header>
+        <h3>Characters</h3>
+        <button type="button" className="btn brass small" onClick={onCreate}>
+          New
+        </button>
+      </header>
+      <div className="filters">
+        <input aria-label="Search characters" placeholder="Search characters" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </div>
+      <div className="entry-list">
+        {visible.length === 0 ? <p className="empty">No saved characters. Add the party once and reuse them in any encounter.</p> : null}
+        {visible.map((pc) => (
+          <article key={pc.id} className="entry">
+            <div>
+              <h4>{pc.name}</h4>
+              <p>
+                {pc.maxHp} HP · AC {pc.ac}
+                {pc.notes ? ` · ${pc.notes}` : ''}
+              </p>
+            </div>
+            <Actions
+              openLabel="Open"
+              onOpen={() => onOpen(pc.id)}
+              onRename={() => onRename(pc)}
+              onDuplicate={() => onDuplicate(pc)}
+              onDelete={() => onDelete(pc)}
+            />
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CombatSection({
+  combats,
+  onOpen,
+  onCreate,
+  onRename,
+  onDuplicate,
+  onDelete,
+}: {
+  combats: Combat[];
+  onOpen: (id: string) => void;
+  onCreate: () => void;
+  onRename: (combat: Combat) => void;
+  onDuplicate: (combat: Combat) => void;
+  onDelete: (combat: Combat) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const visible = combats.filter((combat) => {
+    const names = [...combat.creatures.map((creature) => creature.displayName), ...combat.pcs.map((pc) => pc.name)];
+    return `${combat.name} ${names.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase());
+  });
+  return (
+    <section className="library-section" data-testid="library-combats">
+      <header>
+        <h3>Combats</h3>
+        <button type="button" className="btn brass small" onClick={onCreate}>
+          New
+        </button>
+      </header>
+      <div className="filters">
+        <input aria-label="Search combats" placeholder="Search combats" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </div>
+      <div className="entry-list">
+        {visible.length === 0 ? <p className="empty">No fights yet. Begin one from an encounter, or start an empty combat here.</p> : null}
+        {visible.map((combat) => (
+          <article key={combat.id} className="entry">
+            <div>
+              <h4>{combat.name}</h4>
+              <p>
+                Round {combat.round} · {combat.creatures.length} creature{combat.creatures.length === 1 ? '' : 's'} · {combat.pcs.length}{' '}
+                character{combat.pcs.length === 1 ? '' : 's'}
+              </p>
+            </div>
+            <Actions
+              openLabel="Resume"
+              onOpen={() => onOpen(combat.id)}
+              onRename={() => onRename(combat)}
+              onDuplicate={() => onDuplicate(combat)}
+              onDelete={() => onDelete(combat)}
+            />
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Actions({
+  openLabel,
+  onOpen,
+  onRename,
+  onDuplicate,
+  onDelete,
+}: {
+  openLabel: string;
+  onOpen: () => void;
+  onRename: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="entry-actions">
+      <button type="button" className="btn brass small" onClick={onOpen}>
+        {openLabel}
+      </button>
+      <button type="button" className="btn leather small" onClick={onRename}>
+        Rename
+      </button>
+      <button type="button" className="btn leather small" onClick={onDuplicate}>
+        Duplicate
+      </button>
+      <button type="button" className="btn danger small" onClick={onDelete}>
+        Delete
+      </button>
+    </div>
+  );
+}
+
+function crBand(cr: string): CrBand {
+  const value = parseCr(cr) ?? 0;
+  if (value <= 1) return '0-1';
+  if (value <= 4) return '2-4';
+  if (value <= 10) return '5-10';
+  if (value <= 16) return '11-16';
+  return '17+';
+}

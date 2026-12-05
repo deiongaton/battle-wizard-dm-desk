@@ -1,0 +1,14 @@
+node_modules
+out
+dist
+.DS_Store
+*.log
+.vite
+release/win-unpacked
+release/linux-unpacked
+release/mac
+release/mac-unpacked
+release/*.blockmap
+release/builder-debug.yml
+release/.icon-ico
+*.tmp

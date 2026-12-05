@@ -1,0 +1,241 @@
+import { useState } from 'react';
+import {
+  createCombatFromEncounter,
+  createPc,
+  encounterCreatureLabels,
+  saveCombat,
+  saveEncounter,
+  savePc,
+  uniqueName,
+} from '../../../shared/model';
+import { encounterBudget, formatXp } from '../../../shared/rules';
+import { useLibrary } from '../store';
+import { Field, Missing, NumberField, WorkspaceHeader } from './ui';
+
+export function EncounterBuilder({ id }: { id: string }) {
+  const { library, update, goLibrary, openCombat, openPc } = useLibrary();
+  const encounter = library.encounters.find((entry) => entry.id === id);
+  const [creatureQuery, setCreatureQuery] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [pickedStat, setPickedStat] = useState('');
+  if (!encounter) return <Missing label="encounter" onBack={() => goLibrary('encounters')} />;
+
+  const patch = (partial: Partial<typeof encounter>) => {
+    update((lib) => saveEncounter(lib, { ...encounter, ...partial }));
+  };
+  const budget = encounterBudget(encounter, library.statBlocks, library.pcs);
+  const labels = encounterCreatureLabels(encounter, library.statBlocks);
+  const matches = library.statBlocks.filter((stat) => stat.name.toLowerCase().includes(creatureQuery.trim().toLowerCase()));
+  const selected = library.statBlocks.find((stat) => stat.id === pickedStat) ?? matches[0];
+
+  const addCreature = () => {
+    if (!selected) return;
+    const count = Math.min(40, Math.max(1, quantity));
+    const existing = encounter.creatures.find((row) => row.statBlockId === selected.id);
+    const creatures = existing
+      ? encounter.creatures.map((row) =>
+          row.statBlockId === selected.id ? { ...row, count: Math.min(40, row.count + count) } : row,
+        )
+      : [...encounter.creatures, { id: crypto.randomUUID(), statBlockId: selected.id, count }];
+    patch({ creatures });
+  };
+
+  const begin = () => {
+    const name = uniqueName(
+      library.combats.map((combat) => combat.name),
+      encounter.name || 'Combat',
+    );
+    const combat = createCombatFromEncounter(library, encounter, name);
+    update((lib) => saveCombat(lib, combat));
+    openCombat(combat.id);
+  };
+
+  return (
+    <div className="builder" data-testid="encounter-builder">
+      <WorkspaceHeader kicker="Encounter" title={encounter.name || 'Untitled encounter'} onBack={() => goLibrary('encounters')}>
+        <button type="button" className="btn brass" onClick={begin} disabled={encounter.creatures.length === 0 && encounter.pcIds.length === 0}>
+          Begin combat
+        </button>
+      </WorkspaceHeader>
+      <div className="builder-layout">
+        <div className="stack">
+          <section className="form-card">
+            <Field label="Encounter name" value={encounter.name} onChange={(name) => patch({ name })} />
+            <label className="field">
+              <span>Notes</span>
+              <textarea rows={2} value={encounter.notes} onChange={(event) => patch({ notes: event.target.value })} />
+            </label>
+            <div className="form-grid">
+              <NumberField label="Party level" min={1} max={20} value={encounter.partyLevel} onChange={(partyLevel) => patch({ partyLevel })} />
+              <label className="field">
+                <span>Party size override</span>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="auto"
+                  value={encounter.partySizeOverride ?? ''}
+                  onChange={(event) => {
+                    const raw = event.target.value.trim();
+                    patch({
+                      partySizeOverride: raw === '' || !Number.isFinite(event.target.valueAsNumber) ? null : Math.max(0, Math.trunc(event.target.valueAsNumber)),
+                    });
+                  }}
+                />
+                <small>Blank uses the number of characters added below.</small>
+              </label>
+            </div>
+          </section>
+
+          <section className="form-card">
+            <h3>Creatures</h3>
+            <div className="add-row">
+              <input
+                aria-label="Search library creatures"
+                placeholder="Search the library"
+                value={creatureQuery}
+                onChange={(event) => setCreatureQuery(event.target.value)}
+              />
+              <select aria-label="Creature to add" value={selected?.id ?? ''} onChange={(event) => setPickedStat(event.target.value)}>
+                {matches.map((stat) => (
+                  <option key={stat.id} value={stat.id}>
+                    {stat.name} (CR {stat.cr})
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label="Quantity"
+                type="number"
+                min={1}
+                max={40}
+                value={quantity}
+                onChange={(event) => {
+                  if (Number.isFinite(event.target.valueAsNumber)) setQuantity(Math.min(40, Math.max(1, Math.trunc(event.target.valueAsNumber))));
+                }}
+              />
+              <button type="button" className="btn brass" onClick={addCreature} disabled={!selected}>
+                Add
+              </button>
+            </div>
+            {encounter.creatures.length === 0 ? <p className="empty">No creatures yet.</p> : null}
+            <ul className="roster">
+              {encounter.creatures.map((row) => {
+                const stat = library.statBlocks.find((entry) => entry.id === row.statBlockId);
+                const plan = labels.find((entry) => entry.rowId === row.id);
+                return (
+                  <li key={row.id}>
+                    <div>
+                      <strong>{stat?.name ?? 'Missing creature'}</strong>
+                      <p>{plan?.labels.join(', ')}</p>
+                    </div>
+                    <label>
+                      Qty
+                      <input
+                        type="number"
+                        min={1}
+                        max={40}
+                        value={row.count}
+                        onChange={(event) => {
+                          if (!Number.isFinite(event.target.valueAsNumber)) return;
+                          const count = Math.min(40, Math.max(1, Math.trunc(event.target.valueAsNumber)));
+                          patch({
+                            creatures: encounter.creatures.map((entry) => (entry.id === row.id ? { ...entry, count } : entry)),
+                          });
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn danger small"
+                      onClick={() => patch({ creatures: encounter.creatures.filter((entry) => entry.id !== row.id) })}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="form-card">
+            <h3>Characters</h3>
+            <p className="hint">Saved characters can be reused in any encounter. Their combat numbers are copied when the fight begins.</p>
+            {library.pcs.length === 0 ? <p className="empty">No characters in the library yet.</p> : null}
+            <ul className="roster">
+              {library.pcs.map((pc) => {
+                const included = encounter.pcIds.includes(pc.id);
+                return (
+                  <li key={pc.id}>
+                    <div>
+                      <strong>{pc.name}</strong>
+                      <p>
+                        {pc.maxHp} HP · AC {pc.ac}
+                      </p>
+                    </div>
+                    <button type="button" className="btn leather small" onClick={() => openPc(pc.id)}>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={included ? 'btn danger small' : 'btn brass small'}
+                      onClick={() =>
+                        patch({
+                          pcIds: included ? encounter.pcIds.filter((pcId) => pcId !== pc.id) : [...encounter.pcIds, pc.id],
+                        })
+                      }
+                    >
+                      {included ? 'Remove' : 'Add'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              type="button"
+              className="btn leather"
+              onClick={() => {
+                const pc = createPc({ name: 'New Character' });
+                update((lib) => {
+                  const withPc = savePc(lib, pc);
+                  const current = withPc.encounters.find((entry) => entry.id === encounter.id);
+                  if (!current) return withPc;
+                  return saveEncounter(withPc, { ...current, pcIds: [...current.pcIds, pc.id] });
+                });
+                openPc(pc.id);
+              }}
+            >
+              New character
+            </button>
+          </section>
+        </div>
+        <aside className="budget">
+          <h3>Difficulty</h3>
+          {budget.lines.map((line) => (
+            <p key={line.name}>
+              {line.name} × {line.count} × {formatXp(line.xp)} XP
+            </p>
+          ))}
+          {budget.missing > 0 ? <p>{budget.missing} row(s) point at a missing stat block.</p> : null}
+          <p>
+            <strong>Total</strong> {formatXp(budget.rawXp)} XP
+          </p>
+          <p>
+            <strong>Adjusted</strong> {formatXp(budget.adjustedXp)} XP
+            <span className="hint"> ×{budget.multiplier}</span>
+          </p>
+          <p className={`difficulty ${budget.difficulty?.toLowerCase() ?? 'none'}`}>{budget.difficulty ?? 'Add a party to rate this'}</p>
+          {budget.thresholds ? (
+            <p className="hint">
+              Thresholds for {budget.partySize} level {budget.partyLevel} character{budget.partySize === 1 ? '' : 's'}: easy {formatXp(budget.thresholds.easy)}, medium{' '}
+              {formatXp(budget.thresholds.medium)}, hard {formatXp(budget.thresholds.hard)}, deadly {formatXp(budget.thresholds.deadly)}.
+              {budget.partySize > 0 && budget.partySize < 3 ? ' A party smaller than 3 uses the next higher multiplier.' : ''}
+              {budget.partySize >= 6 ? ' A party of 6 or more uses the next lower multiplier.' : ''}
+            </p>
+          ) : (
+            <p className="hint">Add characters, or set a party size, to compare this fight with the usual easy / medium / hard / deadly bands.</p>
+          )}
+          <p className="hint">Beginning combat copies these creatures. Later edits here do not change a fight that is already underway.</p>
+        </aside>
+      </div>
+    </div>
+  );
+}
