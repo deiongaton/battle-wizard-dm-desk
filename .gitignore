@@ -10,5 +10,8 @@ release/mac
 release/mac-unpacked
 release/*.blockmap
 release/builder-debug.yml
+release/*.7z
+release/*__uninstaller.exe
+release/*.AppImage
 release/.icon-ico
 *.tmp

@@ -13,7 +13,7 @@ Windows builds are in the `release` folder of this repository:
 
 The build is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**.
 
-Linux AppImage, when the build succeeds, is `release/Mythwright-1.0.0-linux.AppImage`.
+`npm run dist:linux` produces `release/Mythwright-1.0.0-linux.AppImage`. That file is about 118 MB, over this git host's 100 MB file limit, so it is not stored in the repository. A macOS package was not produced from this Linux build machine.
 
 ## Run from source
 
