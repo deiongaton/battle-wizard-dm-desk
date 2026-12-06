@@ -114,7 +114,7 @@ function titleFor(view: View, library: LibraryFile): string {
     if (view.name === 'combat') return library.combats.find((entry) => entry.id === view.id)?.name;
     return 'Library';
   })();
-  return `${name || 'Mythwright'} — Mythwright`;
+  return `${name || 'Battle Wizard'} — Battle Wizard`;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {

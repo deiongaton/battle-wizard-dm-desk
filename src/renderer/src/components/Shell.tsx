@@ -28,7 +28,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'mythwright-library.json';
+    link.download = 'battle-wizard-library.json';
     link.click();
     URL.revokeObjectURL(url);
     setToast('Backup downloaded.');
@@ -87,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <button type="button" className="brand" onClick={() => goLibrary()}>
           <img src="./icon.png" alt="" width="46" height="46" />
           <span>
-            <strong>Mythwright</strong>
+            <strong>Battle Wizard</strong>
             <em>The DM's desk</em>
           </span>
         </button>

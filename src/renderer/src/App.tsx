@@ -12,7 +12,7 @@ function Desk() {
     return (
       <div className="splash">
         <img src="./icon.png" alt="" width="72" height="72" />
-        <h1>Mythwright</h1>
+        <h1>Battle Wizard</h1>
         <p>Opening the library…</p>
       </div>
     );

@@ -1,19 +1,19 @@
-# Mythwright
+# Battle Wizard
 
 A desktop desk for Dungeons & Dragons 5th edition. Create Monster Manual–style stat blocks, keep a library of characters and encounters, and run combat with per-creature hit points, limited uses, and spell slots.
 
-Mythwright is an Electron app. The library you see in the program is the save system. A JSON export is only a backup.
+Battle Wizard is an Electron app. The library you see in the program is the save system. A JSON export is only a backup.
 
 ## Download
 
 Windows builds are in the `release` folder of this repository:
 
-- `release/Mythwright-Setup-1.0.0.exe` — installer
-- `release/Mythwright-Portable-1.0.0.exe` — portable executable, no install step
+- `release/Battle-Wizard-Setup-1.0.0.exe` — installer
+- `release/Battle-Wizard-Portable-1.0.0.exe` — portable executable, no install step
 
 The build is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**.
 
-`npm run dist:linux` produces `release/Mythwright-1.0.0-linux.AppImage`. That file is about 118 MB, over this git host's 100 MB file limit, so it is not stored in the repository. A macOS package was not produced from this Linux build machine.
+`npm run dist:linux` produces `release/Battle-Wizard-1.0.0-linux.AppImage`. That file is over this git host's 100 MB file limit, so it is not stored in the repository. A macOS package was not produced from this Linux build machine. If a library was saved by the earlier Mythwright name, the first launch copies `library.json` and `session.json` into the Battle Wizard folder.
 
 ## Run from source
 
@@ -47,9 +47,9 @@ The in-app Library (stat blocks, encounters, characters, and combats) is written
 
 | System | Folder |
 | --- | --- |
-| Windows | `%APPDATA%\Mythwright\library.json` |
-| macOS | `~/Library/Application Support/Mythwright/library.json` |
-| Linux | `~/.config/Mythwright/library.json` |
+| Windows | `%APPDATA%\Battle Wizard\library.json` |
+| macOS | `~/Library/Application Support/Battle Wizard/library.json` |
+| Linux | `~/.config/Battle Wizard/library.json` |
 
 A combat in progress is one of the saved combats, so reopening the app returns you to that fight. **File → Export Library** and **Import Library** use the system save and open dialogs. Import can replace the library or merge by id.
 

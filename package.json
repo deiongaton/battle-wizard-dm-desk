@@ -1,9 +1,9 @@
 {
-  "name": "mythwright",
-  "productName": "Mythwright",
+  "name": "battle-wizard",
+  "productName": "Battle Wizard",
   "version": "1.0.0",
   "description": "A desktop desk for Dungeons & Dragons 5th edition stat blocks, encounters, and combat.",
-  "author": "Mythwright",
+  "author": "Battle Wizard",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {

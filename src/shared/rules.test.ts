@@ -136,6 +136,6 @@ describe('rules', () => {
     });
     expect(lib.statBlocks[0].name).toBe('Skeleton');
     expect(lib.statBlocks[0].abilities.dex).toBe(10);
-    expect(() => normalizeLibrary({ hello: 'no' })).toThrow(/Mythwright/);
+    expect(() => normalizeLibrary({ hello: 'no' })).toThrow(/Battle Wizard/);
   });
 });

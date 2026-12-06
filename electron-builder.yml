@@ -1,5 +1,5 @@
-appId: com.mythwright.desktop
-productName: Mythwright
+appId: com.battlewizard.desktop
+productName: Battle Wizard
 copyright: Copyright © 2026
 directories:
   output: release
@@ -13,6 +13,7 @@ extraResources:
 asar: true
 win:
   icon: build/icon.png
+  executableName: Battle Wizard
   target:
     - target: nsis
       arch:
@@ -25,10 +26,10 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   differentialPackage: false
-  shortcutName: Mythwright
-  artifactName: ${productName}-Setup-${version}.${ext}
+  shortcutName: Battle Wizard
+  artifactName: Battle-Wizard-Setup-${version}.${ext}
 portable:
-  artifactName: ${productName}-Portable-${version}.${ext}
+  artifactName: Battle-Wizard-Portable-${version}.${ext}
 linux:
   icon: build/icon.png
   target:
@@ -36,7 +37,7 @@ linux:
       arch:
         - x64
   category: Game
-  artifactName: ${productName}-${version}-linux.${ext}
+  artifactName: Battle-Wizard-${version}-linux.${ext}
 mac:
   icon: build/icon.png
   category: public.app-category.role-playing-games
@@ -44,5 +45,5 @@ mac:
     - target: zip
       arch:
         - x64
-  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  artifactName: Battle-Wizard-${version}-mac-${arch}.${ext}
   identity: null

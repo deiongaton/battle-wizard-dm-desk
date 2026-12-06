@@ -1,14 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { APP_DIR, migrateLegacyAppData } from '../shared/migrate';
 
-app.setName('Mythwright');
-app.setAppUserModelId('com.mythwright.desktop');
+app.setName('Battle Wizard');
+app.setAppUserModelId('com.battlewizard.desktop');
 
-if (process.env.MYTHWRIGHT_USER_DATA) {
-  app.setPath('userData', process.env.MYTHWRIGHT_USER_DATA);
+if (process.env.BATTLE_WIZARD_USER_DATA) {
+  app.setPath('userData', process.env.BATTLE_WIZARD_USER_DATA);
 } else {
-  app.setPath('userData', path.join(app.getPath('appData'), 'Mythwright'));
+  migrateLegacyAppData(app.getPath('appData'));
+  app.setPath('userData', path.join(app.getPath('appData'), APP_DIR));
 }
 
 if (typeof process.getuid === 'function' && process.getuid() === 0) {
@@ -70,10 +72,10 @@ function createWindow(): void {
   const icon = iconPath();
   const window = new BrowserWindow({
     width: 1440,
-    height: process.env.MYTHWRIGHT_SHOTS ? 1040 : 920,
+    height: process.env.BATTLE_WIZARD_SHOTS ? 1040 : 920,
     minWidth: 960,
     minHeight: 640,
-    title: 'Mythwright',
+    title: 'Battle Wizard',
     backgroundColor: '#140d0a',
     icon,
     show: false,
@@ -93,11 +95,11 @@ function createWindow(): void {
     void window.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
   buildMenu(window);
-  if (process.env.MYTHWRIGHT_SHOTS) scheduleShots(window);
+  if (process.env.BATTLE_WIZARD_SHOTS) scheduleShots(window);
 }
 
 function scheduleShots(win: BrowserWindow): void {
-  const dir = process.env.MYTHWRIGHT_SHOTS;
+  const dir = process.env.BATTLE_WIZARD_SHOTS;
   if (!dir) return;
   fs.mkdirSync(dir, { recursive: true });
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -226,8 +228,8 @@ function focusedWindow(): BrowserWindow | null {
 ipcMain.handle('library:export', async (_event, data: unknown) => {
   assertLibrary(data);
   const options: Electron.SaveDialogOptions = {
-    title: 'Export Mythwright library',
-    defaultPath: 'mythwright-library.json',
+    title: 'Export Battle Wizard library',
+    defaultPath: 'battle-wizard-library.json',
     filters: [{ name: 'JSON', extensions: ['json'] }],
   };
   const parent = focusedWindow();
@@ -239,7 +241,7 @@ ipcMain.handle('library:export', async (_event, data: unknown) => {
 
 ipcMain.handle('library:import', async () => {
   const options: Electron.OpenDialogOptions = {
-    title: 'Import Mythwright library',
+    title: 'Import Battle Wizard library',
     filters: [{ name: 'JSON', extensions: ['json'] }],
     properties: ['openFile'],
   };
