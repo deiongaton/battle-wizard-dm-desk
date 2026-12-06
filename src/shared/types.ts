@@ -122,6 +122,7 @@ export interface StatBlock {
 export interface PlayerCharacter {
   id: string;
   name: string;
+  level: number;
   maxHp: number;
   ac: number;
   dexScore: number;
@@ -181,7 +182,7 @@ export interface PcState {
   modifiedAc: number;
   dexScore: number;
   initiative: number | null;
-  conditions: string;
+  effects: EffectNote[];
 }
 
 export interface Combat {
@@ -210,6 +211,7 @@ export interface LibraryFile {
 export interface SessionFile {
   view: 'library' | 'stat' | 'encounter' | 'pc' | 'combat';
   id?: string;
+  mode?: 'view' | 'edit';
   section?: 'statBlocks' | 'encounters' | 'pcs' | 'combats';
 }
 

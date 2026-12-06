@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { duplicateStatBlock, makeFeature, saveStat, uid } from '../../../shared/model';
+import { createStatBlock, makeFeature, saveStat, uid } from '../../../shared/model';
 import { abilityMod, formatMod, statProficiency, statXp, xpForCr } from '../../../shared/rules';
 import {
   ABILITY_KEYS,
@@ -17,36 +17,48 @@ import {
 } from '../../../shared/types';
 import { useLibrary } from '../store';
 import { StatBlockView } from './StatBlockView';
-import { AreaField, Field, Missing, NumberField, WorkspaceHeader } from './ui';
+import { AreaField, DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
 
-export function StatBlockEditor({ id }: { id: string }) {
+export function StatBlockEditor({ id }: { id?: string }) {
   const { library, update, goLibrary, openStat } = useLibrary();
-  const stat = library.statBlocks.find((entry) => entry.id === id);
+  const existing = id ? library.statBlocks.find((entry) => entry.id === id) : undefined;
+  const [stat, setStat] = useState<StatBlock>(() => structuredClone(existing ?? createStatBlock({ name: '' })));
+  const [baseline] = useState(() => JSON.stringify(stat));
   const [confirming, setConfirming] = useState(false);
-  if (!stat) return <Missing label="stat block" onBack={() => goLibrary('statBlocks')} />;
+  const [discarding, setDiscarding] = useState(false);
+  if (id && !existing) return <Missing label="stat block" onBack={() => goLibrary('statBlocks')} />;
 
-  const patch = (partial: Partial<StatBlock>) => {
-    update((lib) => saveStat(lib, { ...stat, ...partial }));
+  const patch = (partial: Partial<StatBlock>) => setStat((current) => ({ ...current, ...partial }));
+  const dirty = JSON.stringify(stat) !== baseline;
+  const displayName = stat.name.trim() || 'Untitled creature';
+  const requestCancel = () => {
+    if (!id || dirty) setDiscarding(true);
+    else goLibrary('statBlocks');
+  };
+  const save = () => {
+    const next = { ...stat, name: displayName };
+    update((lib) => saveStat(lib, next));
+    openStat(next.id, 'view');
   };
 
   return (
     <div className="editor-page" data-testid="stat-editor">
-      <WorkspaceHeader kicker="Stat block" title={stat.name || 'Unnamed creature'} onBack={() => goLibrary('statBlocks')}>
-        <button
-          type="button"
-          className="btn leather"
-          onClick={() => {
-            const copy = duplicateStatBlock(stat);
-            update((lib) => saveStat(lib, copy));
-            openStat(copy.id);
-          }}
-        >
-          Duplicate
+      <WorkspaceHeader kicker="Stat block" title={displayName} onBack={requestCancel} backLabel="Cancel">
+        <button type="button" className="btn brass" onClick={save}>
+          Save
         </button>
-        <button type="button" className="btn danger" onClick={() => setConfirming(true)}>
-          Delete
+        <button type="button" className="btn leather" onClick={requestCancel}>
+          Cancel
         </button>
+        {id ? (
+          <button type="button" className="btn danger" onClick={() => setConfirming(true)}>
+            Delete
+          </button>
+        ) : null}
       </WorkspaceHeader>
+      {discarding ? (
+        <DiscardDialog name={displayName} onKeep={() => setDiscarding(false)} onDiscard={() => goLibrary('statBlocks')} />
+      ) : null}
       <div className="editor-layout">
         <form
           className="editor-form"

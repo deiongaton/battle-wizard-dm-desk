@@ -148,6 +148,7 @@ export function seraphine(): PlayerCharacter {
   return createPc({
     id: 'seed-pc-seraphine',
     name: 'Seraphine Vale',
+    level: 3,
     maxHp: 36,
     ac: 16,
     dexScore: 14,
@@ -161,6 +162,7 @@ export function calder(): PlayerCharacter {
   return createPc({
     id: 'seed-pc-calder',
     name: 'Calder Voss',
+    level: 3,
     maxHp: 44,
     ac: 18,
     dexScore: 12,
@@ -219,7 +221,7 @@ export function sampleCombat(lib: LibraryFile): Combat {
     }),
     pcs: combat.pcs.map((pc) => {
       if (pc.pcId === 'seed-pc-seraphine') {
-        return { ...pc, initiative: 18, currentHp: 30, conditions: 'Concentrating on bless' };
+        return { ...pc, initiative: 18, currentHp: 30, effects: [{ id: 'seed-effect-bless', text: 'Concentrating on bless' }] };
       }
       if (pc.pcId === 'seed-pc-calder') return { ...pc, initiative: 11 };
       return pc;

@@ -1,28 +1,53 @@
 import { useState } from 'react';
+import { createPc, savePc } from '../../../shared/model';
 import { abilityMod, formatMod } from '../../../shared/rules';
-import { savePc } from '../../../shared/model';
+import type { PlayerCharacter } from '../../../shared/types';
 import { useLibrary } from '../store';
-import { AreaField, Field, Missing, NumberField, WorkspaceHeader } from './ui';
+import { AreaField, DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
 
-export function PcEditor({ id }: { id: string }) {
-  const { library, update, goLibrary } = useLibrary();
-  const pc = library.pcs.find((entry) => entry.id === id);
+export function PcEditor({ id }: { id?: string }) {
+  const { library, update, goLibrary, openPc } = useLibrary();
+  const existing = id ? library.pcs.find((entry) => entry.id === id) : undefined;
+  const [pc, setPc] = useState<PlayerCharacter>(() => structuredClone(existing ?? createPc({ name: '' })));
+  const [baseline] = useState(() => JSON.stringify(pc));
   const [confirming, setConfirming] = useState(false);
-  if (!pc) return <Missing label="character" onBack={() => goLibrary('pcs')} />;
+  const [discarding, setDiscarding] = useState(false);
+  if (id && !existing) return <Missing label="character" onBack={() => goLibrary('pcs')} />;
 
-  const patch = (partial: Partial<typeof pc>) => update((lib) => savePc(lib, { ...pc, ...partial }));
-  const encounters = library.encounters.filter((encounter) => encounter.pcIds.includes(pc.id));
+  const patch = (partial: Partial<PlayerCharacter>) => setPc((current) => ({ ...current, ...partial }));
+  const dirty = JSON.stringify(pc) !== baseline;
+  const displayName = pc.name.trim() || 'Untitled character';
+  const requestCancel = () => {
+    if (!id || dirty) setDiscarding(true);
+    else goLibrary('pcs');
+  };
+  const save = () => {
+    const next = { ...pc, name: displayName, level: Math.min(20, Math.max(1, pc.level || 1)) };
+    update((lib) => savePc(lib, next));
+    openPc(next.id, 'view');
+  };
+  const encounters = id ? library.encounters.filter((encounter) => encounter.pcIds.includes(pc.id)) : [];
 
   return (
-    <div className="pc-editor">
-      <WorkspaceHeader kicker="Character" title={pc.name || 'Unnamed character'} onBack={() => goLibrary('pcs')}>
-        <button type="button" className="btn danger" onClick={() => setConfirming(true)}>
-          Delete
+    <div className="pc-editor" data-testid="pc-editor">
+      {discarding ? <DiscardDialog name={displayName} onKeep={() => setDiscarding(false)} onDiscard={() => goLibrary('pcs')} /> : null}
+      <WorkspaceHeader kicker="Character" title={displayName} onBack={requestCancel} backLabel="Cancel">
+        <button type="button" className="btn brass" onClick={save}>
+          Save
         </button>
+        <button type="button" className="btn leather" onClick={requestCancel}>
+          Cancel
+        </button>
+        {id ? (
+          <button type="button" className="btn danger" onClick={() => setConfirming(true)}>
+            Delete
+          </button>
+        ) : null}
       </WorkspaceHeader>
       <section className="form-card pc-form">
         <Field label="Name" value={pc.name} onChange={(name) => patch({ name })} />
         <div className="form-grid">
+          <NumberField label="Level" min={1} max={20} value={pc.level} onChange={(level) => patch({ level: Math.min(20, Math.max(1, level)) })} />
           <NumberField label="Maximum hit points" value={pc.maxHp} min={1} onChange={(maxHp) => patch({ maxHp })} />
           <NumberField label="Armor class" value={pc.ac} onChange={(ac) => patch({ ac })} />
           <NumberField

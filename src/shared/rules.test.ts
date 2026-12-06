@@ -10,6 +10,11 @@ import {
 } from './model';
 import {
   abilityMod,
+  adjustedPassiveScore,
+  adjustedSave,
+  adjustedSkill,
+  adjustedSpellNumber,
+  columnLabel,
   encounterBudget,
   formatCombatTime,
   formatMod,
@@ -55,12 +60,12 @@ describe('rules', () => {
     if (!encounter) throw new Error('missing ambush');
     const combat = createCombatFromEncounter(lib, encounter);
     expect(combat.creatures.map((creature) => creature.displayName)).toEqual([
-      'Goblin 1',
-      'Goblin 2',
-      'Goblin 3',
-      'Goblin 4',
-      'Goblin 5',
-      'Goblin 6',
+      'Goblin A',
+      'Goblin B',
+      'Goblin C',
+      'Goblin D',
+      'Goblin E',
+      'Goblin F',
     ]);
     combat.creatures[0].currentHp = 1;
     combat.creatures[0].featureSpent['seed-goblin-nimble'] = 1;
@@ -125,6 +130,64 @@ describe('rules', () => {
     expect(reset.currentHp).toBe(12);
     expect(reset.slotsSpent).toEqual({});
     expect(reset.legendaryResistanceSpent).toBe(0);
+  });
+
+  it('labels duplicates with letters and continues past Z', () => {
+    expect(columnLabel(1)).toBe('A');
+    expect(columnLabel(26)).toBe('Z');
+    expect(columnLabel(27)).toBe('AA');
+    expect(columnLabel(28)).toBe('AB');
+  });
+
+  it('recalculates saves, skills, passive Perception, and spell numbers from current scores', () => {
+    const mage = mageStat();
+    const weakened = { ...mage.abilities, str: 8, dex: 8, int: 13, wis: 8 };
+    expect(adjustedSave(mage, 'int', weakened)).toEqual({ original: 6, current: 4 });
+    expect(adjustedSave(mage, 'wis', weakened)).toEqual({ original: 4, current: 2 });
+    expect(adjustedSkill(mage, mage.skills[0], weakened)).toEqual({ original: 6, current: 4 });
+    expect(adjustedPassiveScore(mage, weakened)).toEqual({ original: 11, current: 9 });
+    expect(adjustedSpellNumber(mage, 'int', mage.spellcasting.prepared.dc, weakened)).toEqual({ original: 14, current: 12 });
+    expect(adjustedSpellNumber(mage, 'int', mage.spellcasting.prepared.attack, weakened)).toEqual({ original: 6, current: 4 });
+    const goblin = goblinStat();
+    const clumsy = { ...goblin.abilities, dex: 8 };
+    expect(adjustedSkill(goblin, goblin.skills[0], clumsy)).toEqual({ original: 6, current: 3 });
+  });
+
+  it('sums encounter thresholds from each character level', () => {
+    const lib = seedLibrary();
+    const ambush = lib.encounters.find((entry) => entry.id === 'seed-enc-ambush');
+    if (!ambush) throw new Error('missing ambush');
+    const mixed = encounterBudget(
+      ambush,
+      lib.statBlocks,
+      lib.pcs.map((pc, index) => ({ ...pc, level: index === 0 ? 1 : 5 })),
+    );
+    expect(mixed.characterLevels).toEqual([
+      { name: 'Seraphine Vale', level: 1 },
+      { name: 'Calder Voss', level: 5 },
+    ]);
+    expect(mixed.thresholds).toEqual({ easy: 275, medium: 550, hard: 825, deadly: 1200 });
+    expect(mixed.partySize).toBe(2);
+  });
+
+  it('migrates a plain PC condition string into effect items', () => {
+    const lib = normalizeLibrary({
+      statBlocks: [],
+      encounters: [],
+      pcs: [],
+      combats: [
+        {
+          id: 'c',
+          name: 'Fight',
+          round: 1,
+          order: ['p'],
+          pcs: [{ instanceId: 'p', name: 'Aria', conditions: 'Prone\nConcentrating on bless' }],
+          creatures: [],
+          snapshots: {},
+        },
+      ],
+    });
+    expect(lib.combats[0].pcs[0].effects.map((effect) => effect.text)).toEqual(['Prone', 'Concentrating on bless']);
   });
 
   it('normalizes a partial library and rejects garbage', () => {

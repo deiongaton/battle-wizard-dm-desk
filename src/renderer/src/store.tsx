@@ -4,12 +4,12 @@ import { seedLibrary } from '../../shared/seed';
 import type { LibraryFile, SessionFile } from '../../shared/types';
 
 export type Section = 'statBlocks' | 'encounters' | 'pcs' | 'combats';
+export type RecordKind = 'stat' | 'encounter' | 'pc' | 'combat';
+export type ViewMode = 'view' | 'edit';
 export type View =
   | { name: 'library' }
-  | { name: 'stat'; id: string }
-  | { name: 'encounter'; id: string }
-  | { name: 'pc'; id: string }
-  | { name: 'combat'; id: string };
+  | { name: RecordKind; id: string; mode: ViewMode }
+  | { name: 'new'; kind: RecordKind };
 
 interface StoreValue {
   library: LibraryFile;
@@ -22,35 +22,43 @@ interface StoreValue {
   update: (recipe: (library: LibraryFile) => LibraryFile) => void;
   replaceLibrary: (library: LibraryFile) => void;
   goLibrary: (section?: Section) => void;
-  openStat: (id: string) => void;
-  openEncounter: (id: string) => void;
-  openPc: (id: string) => void;
-  openCombat: (id: string) => void;
+  openStat: (id: string, mode?: ViewMode) => void;
+  openEncounter: (id: string, mode?: ViewMode) => void;
+  openPc: (id: string, mode?: ViewMode) => void;
+  openCombat: (id: string, mode?: ViewMode) => void;
+  openNew: (kind: RecordKind) => void;
   setSection: (section: Section) => void;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
 
+const RECORD_KINDS: RecordKind[] = ['stat', 'encounter', 'pc', 'combat'];
+
+function isRecordKind(value: string): value is RecordKind {
+  return RECORD_KINDS.includes(value as RecordKind);
+}
+
 function parseHash(hash: string): View | null {
   const cleaned = hash.replace(/^#\/?/, '');
   if (!cleaned) return null;
-  const [name, id = ''] = cleaned.split('/');
-  const decoded = decodeURIComponent(id);
+  const [name, id = '', mode = ''] = cleaned.split('/');
   if (name === 'library') return { name: 'library' };
-  if ((name === 'stat' || name === 'encounter' || name === 'pc' || name === 'combat') && decoded) {
-    return { name, id: decoded };
+  if (name === 'new' && isRecordKind(id)) return { name: 'new', kind: id };
+  if (isRecordKind(name) && id) {
+    return { name, id: decodeURIComponent(id), mode: mode === 'edit' ? 'edit' : 'view' };
   }
   return null;
 }
 
 function hashFor(view: View): string {
   if (view.name === 'library') return '#/library';
-  return `#/${view.name}/${encodeURIComponent(view.id)}`;
+  if (view.name === 'new') return `#/new/${view.kind}`;
+  return `#/${view.name}/${encodeURIComponent(view.id)}${view.mode === 'edit' ? '/edit' : ''}`;
 }
 
 function sessionFrom(view: View, section: Section): SessionFile {
-  if (view.name === 'library') return { view: 'library', section };
-  return { view: view.name, id: view.id, section };
+  if (view.name === 'library' || view.name === 'new') return { view: 'library', section };
+  return { view: view.name, id: view.id, mode: view.mode, section };
 }
 
 async function readLibrary(): Promise<LibraryFile | null> {
@@ -92,15 +100,16 @@ async function writeSession(session: SessionFile): Promise<void> {
 }
 
 function viewFromSession(session: SessionFile): View {
+  const mode: ViewMode = session.mode === 'edit' ? 'edit' : 'view';
   switch (session.view) {
     case 'stat':
-      return session.id ? { name: 'stat', id: session.id } : { name: 'library' };
+      return session.id ? { name: 'stat', id: session.id, mode } : { name: 'library' };
     case 'encounter':
-      return session.id ? { name: 'encounter', id: session.id } : { name: 'library' };
+      return session.id ? { name: 'encounter', id: session.id, mode } : { name: 'library' };
     case 'pc':
-      return session.id ? { name: 'pc', id: session.id } : { name: 'library' };
+      return session.id ? { name: 'pc', id: session.id, mode } : { name: 'library' };
     case 'combat':
-      return session.id ? { name: 'combat', id: session.id } : { name: 'library' };
+      return session.id ? { name: 'combat', id: session.id, mode } : { name: 'library' };
     default:
       return { name: 'library' };
   }
@@ -108,11 +117,12 @@ function viewFromSession(session: SessionFile): View {
 
 function titleFor(view: View, library: LibraryFile): string {
   const name = (() => {
+    if (view.name === 'new') return 'New';
+    if (view.name === 'library') return 'Library';
     if (view.name === 'stat') return library.statBlocks.find((entry) => entry.id === view.id)?.name;
     if (view.name === 'encounter') return library.encounters.find((entry) => entry.id === view.id)?.name;
     if (view.name === 'pc') return library.pcs.find((entry) => entry.id === view.id)?.name;
-    if (view.name === 'combat') return library.combats.find((entry) => entry.id === view.id)?.name;
-    return 'Library';
+    return library.combats.find((entry) => entry.id === view.id)?.name;
   })();
   return `${name || 'Battle Wizard'} — Battle Wizard`;
 }
@@ -247,21 +257,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (nextSection) setSection(nextSection);
       setView({ name: 'library' });
     },
-    openStat: (id) => {
+    openStat: (id, mode = 'view') => {
       setSection('statBlocks');
-      setView({ name: 'stat', id });
+      setView({ name: 'stat', id, mode });
     },
-    openEncounter: (id) => {
+    openEncounter: (id, mode = 'view') => {
       setSection('encounters');
-      setView({ name: 'encounter', id });
+      setView({ name: 'encounter', id, mode });
     },
-    openPc: (id) => {
+    openPc: (id, mode = 'view') => {
       setSection('pcs');
-      setView({ name: 'pc', id });
+      setView({ name: 'pc', id, mode });
     },
-    openCombat: (id) => {
+    openCombat: (id, mode = 'view') => {
       setSection('combats');
-      setView({ name: 'combat', id });
+      setView({ name: 'combat', id, mode });
+    },
+    openNew: (kind) => {
+      setSection(kind === 'stat' ? 'statBlocks' : kind === 'encounter' ? 'encounters' : kind === 'pc' ? 'pcs' : 'combats');
+      setView({ name: 'new', kind });
     },
     setSection,
   };

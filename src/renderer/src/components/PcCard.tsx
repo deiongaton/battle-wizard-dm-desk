@@ -1,4 +1,4 @@
-import { abilityMod, formatMod } from '../../../shared/rules';
+import { useState } from 'react';
 import type { PcState } from '../../../shared/types';
 
 export function PcCard({
@@ -34,16 +34,58 @@ export function PcCard({
             }}
           />
         </label>
-        <Num label="Dexterity" value={pc.dexScore} onChange={(dexScore) => set({ dexScore })} hint={formatMod(abilityMod(pc.dexScore))} />
       </div>
-      <label className="field">
-        <span>Conditions and effects</span>
-        <textarea rows={4} value={pc.conditions} onChange={(event) => set({ conditions: event.target.value })} placeholder="Prone, concentrating, poisoned…" />
-      </label>
+      <EffectsList effects={pc.effects} onChange={(effects) => set({ effects })} />
       <button type="button" className="btn danger" onClick={onRemove}>
         Remove from combat
       </button>
     </article>
+  );
+}
+
+function EffectsList({
+  effects,
+  onChange,
+}: {
+  effects: PcState['effects'];
+  onChange: (effects: PcState['effects']) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  return (
+    <div data-testid="pc-effects">
+      <h3 className="section-title">Effects</h3>
+      {effects.length === 0 ? <p className="effects-empty">No conditions or effects yet.</p> : null}
+      <ul className="effects">
+        {effects.map((effect) => (
+          <li key={effect.id}>
+            <span>{effect.text}</span>
+            <button
+              type="button"
+              className="ink-btn tiny"
+              aria-label={`Remove ${effect.text}`}
+              onClick={() => onChange(effects.filter((entry) => entry.id !== effect.id))}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="effect-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = draft.trim();
+          if (!text) return;
+          onChange([...effects, { id: crypto.randomUUID(), text }]);
+          setDraft('');
+        }}
+      >
+        <input aria-label="New effect" placeholder="Add a condition or effect" value={draft} onChange={(event) => setDraft(event.target.value)} />
+        <button type="submit" className="ink-btn tiny">
+          Add
+        </button>
+      </form>
+    </div>
   );
 }
 

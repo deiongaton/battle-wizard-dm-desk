@@ -26,6 +26,16 @@
     0 0 0 1px rgba(92, 52, 24, 0.28);
 }
 .stat-block.is-down { background-color: #f3d7c8; }
+.stat-block.presentation .pips,
+.stat-block.presentation .ink-btn,
+.stat-block.presentation .roll-note,
+.stat-block.presentation .now,
+.stat-block.presentation .current-speeds,
+.stat-block.presentation .current-abilities,
+.stat-block.presentation .effects,
+.stat-block.presentation .effect-add,
+.stat-block.presentation .combat-tools,
+.spell-block.quiet .pips { display: none; }
 .goldbar { padding: 0 0 2px; }
 .goldbar span { display: block; }
 .goldbar span:first-child {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   createCombatFromEncounter,
+  createEncounter,
   createPc,
   encounterCreatureLabels,
   saveCombat,
@@ -9,19 +10,34 @@ import {
   uniqueName,
 } from '../../../shared/model';
 import { encounterBudget, formatXp } from '../../../shared/rules';
+import type { Encounter } from '../../../shared/types';
 import { useLibrary } from '../store';
-import { Field, Missing, NumberField, WorkspaceHeader } from './ui';
+import { DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
 
-export function EncounterBuilder({ id }: { id: string }) {
-  const { library, update, goLibrary, openCombat, openPc } = useLibrary();
-  const encounter = library.encounters.find((entry) => entry.id === id);
+export function EncounterBuilder({ id }: { id?: string }) {
+  const { library, update, goLibrary, openCombat, openEncounter, openPc } = useLibrary();
+  const existing = id ? library.encounters.find((entry) => entry.id === id) : undefined;
+  const [encounter, setEncounter] = useState<Encounter>(() => structuredClone(existing ?? createEncounter({ name: '' })));
+  const [baseline] = useState(() => JSON.stringify(encounter));
+  const [discarding, setDiscarding] = useState(false);
   const [creatureQuery, setCreatureQuery] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [pickedStat, setPickedStat] = useState('');
-  if (!encounter) return <Missing label="encounter" onBack={() => goLibrary('encounters')} />;
+  const [addingPc, setAddingPc] = useState(false);
+  const [newPc, setNewPc] = useState({ name: '', level: 1, maxHp: 10, ac: 10, dexScore: 10 });
+  if (id && !existing) return <Missing label="encounter" onBack={() => goLibrary('encounters')} />;
 
-  const patch = (partial: Partial<typeof encounter>) => {
-    update((lib) => saveEncounter(lib, { ...encounter, ...partial }));
+  const patch = (partial: Partial<Encounter>) => setEncounter((current) => ({ ...current, ...partial }));
+  const dirty = JSON.stringify(encounter) !== baseline;
+  const displayName = encounter.name.trim() || 'Untitled encounter';
+  const requestCancel = () => {
+    if (!id || dirty) setDiscarding(true);
+    else goLibrary('encounters');
+  };
+  const save = () => {
+    const next = { ...encounter, name: displayName };
+    update((lib) => saveEncounter(lib, next));
+    openEncounter(next.id, 'view');
   };
   const budget = encounterBudget(encounter, library.statBlocks, library.pcs);
   const labels = encounterCreatureLabels(encounter, library.statBlocks);
@@ -41,18 +57,26 @@ export function EncounterBuilder({ id }: { id: string }) {
   };
 
   const begin = () => {
+    const next = { ...encounter, name: displayName };
     const name = uniqueName(
       library.combats.map((combat) => combat.name),
-      encounter.name || 'Combat',
+      next.name,
     );
-    const combat = createCombatFromEncounter(library, encounter, name);
-    update((lib) => saveCombat(lib, combat));
-    openCombat(combat.id);
+    const combat = createCombatFromEncounter(library, next, name);
+    update((lib) => saveCombat(saveEncounter(lib, next), combat));
+    openCombat(combat.id, 'edit');
   };
 
   return (
     <div className="builder" data-testid="encounter-builder">
-      <WorkspaceHeader kicker="Encounter" title={encounter.name || 'Untitled encounter'} onBack={() => goLibrary('encounters')}>
+      {discarding ? <DiscardDialog name={displayName} onKeep={() => setDiscarding(false)} onDiscard={() => goLibrary('encounters')} /> : null}
+      <WorkspaceHeader kicker="Encounter" title={displayName} onBack={requestCancel} backLabel="Cancel">
+        <button type="button" className="btn brass" onClick={save}>
+          Save
+        </button>
+        <button type="button" className="btn leather" onClick={requestCancel}>
+          Cancel
+        </button>
         <button type="button" className="btn brass" onClick={begin} disabled={encounter.creatures.length === 0 && encounter.pcIds.length === 0}>
           Begin combat
         </button>
@@ -65,25 +89,32 @@ export function EncounterBuilder({ id }: { id: string }) {
               <span>Notes</span>
               <textarea rows={2} value={encounter.notes} onChange={(event) => patch({ notes: event.target.value })} />
             </label>
-            <div className="form-grid">
-              <NumberField label="Party level" min={1} max={20} value={encounter.partyLevel} onChange={(partyLevel) => patch({ partyLevel })} />
-              <label className="field">
-                <span>Party size override</span>
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="auto"
-                  value={encounter.partySizeOverride ?? ''}
-                  onChange={(event) => {
-                    const raw = event.target.value.trim();
-                    patch({
-                      partySizeOverride: raw === '' || !Number.isFinite(event.target.valueAsNumber) ? null : Math.max(0, Math.trunc(event.target.valueAsNumber)),
-                    });
-                  }}
-                />
-                <small>Blank uses the number of characters added below.</small>
-              </label>
-            </div>
+            {budget.characterLevels ? (
+              <p className="hint">
+                Difficulty uses each saved character's level:{' '}
+                {budget.characterLevels.map((pc) => `${pc.name} (level ${pc.level})`).join(', ')}.
+              </p>
+            ) : (
+              <div className="form-grid">
+                <NumberField label="Party level" min={1} max={20} value={encounter.partyLevel} onChange={(partyLevel) => patch({ partyLevel })} />
+                <label className="field">
+                  <span>Party size</span>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    value={encounter.partySizeOverride ?? ''}
+                    onChange={(event) => {
+                      const raw = event.target.value.trim();
+                      patch({
+                        partySizeOverride: raw === '' || !Number.isFinite(event.target.valueAsNumber) ? null : Math.max(0, Math.trunc(event.target.valueAsNumber)),
+                      });
+                    }}
+                  />
+                  <small>Used only when this encounter has no saved characters.</small>
+                </label>
+              </div>
+            )}
           </section>
 
           <section className="form-card">
@@ -189,22 +220,31 @@ export function EncounterBuilder({ id }: { id: string }) {
                 );
               })}
             </ul>
-            <button
-              type="button"
-              className="btn leather"
-              onClick={() => {
-                const pc = createPc({ name: 'New Character' });
-                update((lib) => {
-                  const withPc = savePc(lib, pc);
-                  const current = withPc.encounters.find((entry) => entry.id === encounter.id);
-                  if (!current) return withPc;
-                  return saveEncounter(withPc, { ...current, pcIds: [...current.pcIds, pc.id] });
-                });
-                openPc(pc.id);
-              }}
-            >
-              New character
+            <button type="button" className="btn leather" onClick={() => setAddingPc((value) => !value)}>
+              {addingPc ? 'Close new character' : 'New character'}
             </button>
+            {addingPc ? (
+              <div className="stack">
+                <Field label="Name" value={newPc.name} onChange={(name) => setNewPc({ ...newPc, name })} />
+                <NumberField label="Level" min={1} max={20} value={newPc.level} onChange={(level) => setNewPc({ ...newPc, level })} />
+                <NumberField label="Max HP" value={newPc.maxHp} onChange={(maxHp) => setNewPc({ ...newPc, maxHp })} />
+                <NumberField label="Armor class" value={newPc.ac} onChange={(ac) => setNewPc({ ...newPc, ac })} />
+                <NumberField label="Dexterity" value={newPc.dexScore} onChange={(dexScore) => setNewPc({ ...newPc, dexScore })} />
+                <button
+                  type="button"
+                  className="btn brass"
+                  onClick={() => {
+                    const pc = createPc({ ...newPc, name: newPc.name.trim() || 'Untitled character' });
+                    update((lib) => savePc(lib, pc));
+                    patch({ pcIds: [...encounter.pcIds, pc.id] });
+                    setAddingPc(false);
+                    setNewPc({ name: '', level: 1, maxHp: 10, ac: 10, dexScore: 10 });
+                  }}
+                >
+                  Save character
+                </button>
+              </div>
+            ) : null}
           </section>
         </div>
         <aside className="budget">
@@ -224,9 +264,12 @@ export function EncounterBuilder({ id }: { id: string }) {
           </p>
           <p className={`difficulty ${budget.difficulty?.toLowerCase() ?? 'none'}`}>{budget.difficulty ?? 'Add a party to rate this'}</p>
           {budget.thresholds ? (
-            <p className="hint">
-              Thresholds for {budget.partySize} level {budget.partyLevel} character{budget.partySize === 1 ? '' : 's'}: easy {formatXp(budget.thresholds.easy)}, medium{' '}
-              {formatXp(budget.thresholds.medium)}, hard {formatXp(budget.thresholds.hard)}, deadly {formatXp(budget.thresholds.deadly)}.
+            <p className="hint" data-testid="difficulty-note">
+              {budget.characterLevels
+                ? `Thresholds summed from ${budget.characterLevels.map((pc) => `${pc.name} level ${pc.level}`).join(' and ')}: `
+                : `Thresholds for ${budget.partySize} level ${budget.partyLevel} character${budget.partySize === 1 ? '' : 's'}: `}
+              easy {formatXp(budget.thresholds.easy)}, medium {formatXp(budget.thresholds.medium)}, hard {formatXp(budget.thresholds.hard)}, deadly{' '}
+              {formatXp(budget.thresholds.deadly)}.
               {budget.partySize > 0 && budget.partySize < 3 ? ' A party smaller than 3 uses the next higher multiplier.' : ''}
               {budget.partySize >= 6 ? ' A party of 6 or more uses the next lower multiplier.' : ''}
             </p>

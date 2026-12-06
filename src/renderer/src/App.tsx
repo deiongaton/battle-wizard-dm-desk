@@ -4,6 +4,7 @@ import { PcEditor } from './components/PcEditor';
 import { Shell } from './components/Shell';
 import { StatBlockEditor } from './components/StatBlockEditor';
 import { Tracker } from './components/Tracker';
+import { CombatView, EncounterView, PcView, StatView } from './components/Views';
 import { StoreProvider, useLibrary } from './store';
 
 function Desk() {
@@ -21,10 +22,18 @@ function Desk() {
     <Shell>
       {saveError && view.name === 'library' ? <p className="banner other">{saveError}</p> : null}
       {view.name === 'library' ? <LibraryView /> : null}
-      {view.name === 'stat' ? <StatBlockEditor id={view.id} /> : null}
-      {view.name === 'encounter' ? <EncounterBuilder id={view.id} /> : null}
-      {view.name === 'pc' ? <PcEditor id={view.id} /> : null}
-      {view.name === 'combat' ? <Tracker id={view.id} /> : null}
+      {view.name === 'new' && view.kind === 'stat' ? <StatBlockEditor /> : null}
+      {view.name === 'new' && view.kind === 'encounter' ? <EncounterBuilder /> : null}
+      {view.name === 'new' && view.kind === 'pc' ? <PcEditor /> : null}
+      {view.name === 'new' && view.kind === 'combat' ? <Tracker /> : null}
+      {view.name === 'stat' && view.mode === 'view' ? <StatView id={view.id} /> : null}
+      {view.name === 'stat' && view.mode === 'edit' ? <StatBlockEditor id={view.id} /> : null}
+      {view.name === 'encounter' && view.mode === 'view' ? <EncounterView id={view.id} /> : null}
+      {view.name === 'encounter' && view.mode === 'edit' ? <EncounterBuilder id={view.id} /> : null}
+      {view.name === 'pc' && view.mode === 'view' ? <PcView id={view.id} /> : null}
+      {view.name === 'pc' && view.mode === 'edit' ? <PcEditor id={view.id} /> : null}
+      {view.name === 'combat' && view.mode === 'view' ? <CombatView id={view.id} /> : null}
+      {view.name === 'combat' && view.mode === 'edit' ? <Tracker id={view.id} /> : null}
     </Shell>
   );
 }

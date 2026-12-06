@@ -1,9 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  createEmptyCombat,
-  createEncounter,
-  createPc,
-  createStatBlock,
   duplicateCombat,
   duplicateEncounter,
   duplicatePc,
@@ -82,12 +78,9 @@ export function LibraryView() {
       <div className="library-grid">
         <StatSection
           stats={library.statBlocks}
-          onOpen={store.openStat}
-          onCreate={() => {
-            const stat = createStatBlock();
-            store.update((lib) => saveStat(lib, stat));
-            store.openStat(stat.id);
-          }}
+          onView={(stat) => store.openStat(stat.id, 'view')}
+          onEdit={(stat) => store.openStat(stat.id, 'edit')}
+          onCreate={() => store.openNew('stat')}
           onRename={(stat) => askRename('statBlocks', stat.id, stat.name)}
           onDuplicate={(stat) => store.update((lib) => saveStat(lib, duplicateStatBlock(stat)))}
           onDelete={(stat) => {
@@ -106,12 +99,9 @@ export function LibraryView() {
           encounters={library.encounters}
           stats={library.statBlocks}
           pcs={library.pcs}
-          onOpen={store.openEncounter}
-          onCreate={() => {
-            const encounter = createEncounter();
-            store.update((lib) => saveEncounter(lib, encounter));
-            store.openEncounter(encounter.id);
-          }}
+          onView={(encounter) => store.openEncounter(encounter.id, 'view')}
+          onEdit={(encounter) => store.openEncounter(encounter.id, 'edit')}
+          onCreate={() => store.openNew('encounter')}
           onRename={(encounter) => askRename('encounters', encounter.id, encounter.name)}
           onDuplicate={(encounter) => store.update((lib) => saveEncounter(lib, duplicateEncounter(encounter)))}
           onDelete={(encounter) =>
@@ -120,12 +110,9 @@ export function LibraryView() {
         />
         <PcSection
           pcs={library.pcs}
-          onOpen={store.openPc}
-          onCreate={() => {
-            const pc = createPc();
-            store.update((lib) => savePc(lib, pc));
-            store.openPc(pc.id);
-          }}
+          onView={(pc) => store.openPc(pc.id, 'view')}
+          onEdit={(pc) => store.openPc(pc.id, 'edit')}
+          onCreate={() => store.openNew('pc')}
           onRename={(pc) => askRename('pcs', pc.id, pc.name)}
           onDuplicate={(pc) => store.update((lib) => savePc(lib, duplicatePc(pc)))}
           onDelete={(pc) =>
@@ -139,12 +126,9 @@ export function LibraryView() {
         />
         <CombatSection
           combats={library.combats}
-          onOpen={store.openCombat}
-          onCreate={() => {
-            const combat = createEmptyCombat();
-            store.update((lib) => saveCombat(lib, combat));
-            store.openCombat(combat.id);
-          }}
+          onView={(combat) => store.openCombat(combat.id, 'view')}
+          onEdit={(combat) => store.openCombat(combat.id, 'edit')}
+          onCreate={() => store.openNew('combat')}
           onRename={(combat) => askRename('combats', combat.id, combat.name)}
           onDuplicate={(combat) => store.update((lib) => saveCombat(lib, duplicateCombat(combat)))}
           onDelete={(combat) => askDelete('combats', combat.id, combat.name, 'The in-progress tracker state will be lost.')}
@@ -192,14 +176,16 @@ export function LibraryView() {
 
 function StatSection({
   stats,
-  onOpen,
+  onView,
+  onEdit,
   onCreate,
   onRename,
   onDuplicate,
   onDelete,
 }: {
   stats: StatBlock[];
-  onOpen: (id: string) => void;
+  onView: (stat: StatBlock) => void;
+  onEdit: (stat: StatBlock) => void;
   onCreate: () => void;
   onRename: (stat: StatBlock) => void;
   onDuplicate: (stat: StatBlock) => void;
@@ -253,8 +239,8 @@ function StatSection({
               </p>
             </div>
             <Actions
-              openLabel="Open"
-              onOpen={() => onOpen(stat.id)}
+              onView={() => onView(stat)}
+              onEdit={() => onEdit(stat)}
               onRename={() => onRename(stat)}
               onDuplicate={() => onDuplicate(stat)}
               onDelete={() => onDelete(stat)}
@@ -270,7 +256,8 @@ function EncounterSection({
   encounters,
   stats,
   pcs,
-  onOpen,
+  onView,
+  onEdit,
   onCreate,
   onRename,
   onDuplicate,
@@ -279,7 +266,8 @@ function EncounterSection({
   encounters: Encounter[];
   stats: StatBlock[];
   pcs: PlayerCharacter[];
-  onOpen: (id: string) => void;
+  onView: (encounter: Encounter) => void;
+  onEdit: (encounter: Encounter) => void;
   onCreate: () => void;
   onRename: (encounter: Encounter) => void;
   onDuplicate: (encounter: Encounter) => void;
@@ -317,8 +305,8 @@ function EncounterSection({
                 </p>
               </div>
               <Actions
-                openLabel="Open"
-                onOpen={() => onOpen(encounter.id)}
+                onView={() => onView(encounter)}
+                onEdit={() => onEdit(encounter)}
                 onRename={() => onRename(encounter)}
                 onDuplicate={() => onDuplicate(encounter)}
                 onDelete={() => onDelete(encounter)}
@@ -333,14 +321,16 @@ function EncounterSection({
 
 function PcSection({
   pcs,
-  onOpen,
+  onView,
+  onEdit,
   onCreate,
   onRename,
   onDuplicate,
   onDelete,
 }: {
   pcs: PlayerCharacter[];
-  onOpen: (id: string) => void;
+  onView: (pc: PlayerCharacter) => void;
+  onEdit: (pc: PlayerCharacter) => void;
   onCreate: () => void;
   onRename: (pc: PlayerCharacter) => void;
   onDuplicate: (pc: PlayerCharacter) => void;
@@ -371,8 +361,8 @@ function PcSection({
               </p>
             </div>
             <Actions
-              openLabel="Open"
-              onOpen={() => onOpen(pc.id)}
+              onView={() => onView(pc)}
+              onEdit={() => onEdit(pc)}
               onRename={() => onRename(pc)}
               onDuplicate={() => onDuplicate(pc)}
               onDelete={() => onDelete(pc)}
@@ -386,14 +376,16 @@ function PcSection({
 
 function CombatSection({
   combats,
-  onOpen,
+  onView,
+  onEdit,
   onCreate,
   onRename,
   onDuplicate,
   onDelete,
 }: {
   combats: Combat[];
-  onOpen: (id: string) => void;
+  onView: (combat: Combat) => void;
+  onEdit: (combat: Combat) => void;
   onCreate: () => void;
   onRename: (combat: Combat) => void;
   onDuplicate: (combat: Combat) => void;
@@ -427,8 +419,10 @@ function CombatSection({
               </p>
             </div>
             <Actions
-              openLabel="Resume"
-              onOpen={() => onOpen(combat.id)}
+              viewLabel="View"
+              editLabel="Resume"
+              onView={() => onView(combat)}
+              onEdit={() => onEdit(combat)}
               onRename={() => onRename(combat)}
               onDuplicate={() => onDuplicate(combat)}
               onDelete={() => onDelete(combat)}
@@ -441,22 +435,29 @@ function CombatSection({
 }
 
 function Actions({
-  openLabel,
-  onOpen,
+  onView,
+  onEdit,
   onRename,
   onDuplicate,
   onDelete,
+  viewLabel = 'View',
+  editLabel = 'Edit',
 }: {
-  openLabel: string;
-  onOpen: () => void;
+  onView: () => void;
+  onEdit: () => void;
   onRename: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  viewLabel?: string;
+  editLabel?: string;
 }) {
   return (
     <div className="entry-actions">
-      <button type="button" className="btn brass small" onClick={onOpen}>
-        {openLabel}
+      <button type="button" className="btn brass small" onClick={onView}>
+        {viewLabel}
+      </button>
+      <button type="button" className="btn leather small" onClick={onEdit}>
+        {editLabel}
       </button>
       <button type="button" className="btn leather small" onClick={onRename}>
         Rename

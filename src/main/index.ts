@@ -119,21 +119,52 @@ function scheduleShots(win: BrowserWindow): void {
   win.webContents.once('did-finish-load', () => {
     void (async () => {
       try {
+        const click = async (label: string) => {
+          await win.webContents.executeJavaScript(`
+            [...document.querySelectorAll('button')].find((button) => (button.textContent || '').replace(/\\s+/g, ' ').includes(${JSON.stringify(label)}))?.click()
+          `);
+        };
+        const setNumber = async (label: string, value: number) => {
+          await win.webContents.executeJavaScript(`
+            (() => {
+              const input = document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)});
+              if (!input) return false;
+              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+              setter.call(input, ${JSON.stringify(String(value))});
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              return true;
+            })()
+          `);
+        };
         await waitFor(`document.querySelector('[data-testid="library"]')`);
         await shot('library.png');
         await win.webContents.executeJavaScript(`location.hash = '#/stat/seed-mage'`);
-        await waitFor(`document.querySelector('[data-testid="stat-editor"]')`);
-        await shot('stat-block.png');
+        await waitFor(`document.querySelector('[data-testid="stat-view"]')`);
+        await shot('view-stat.png');
         await win.webContents.executeJavaScript(`location.hash = '#/encounter/seed-enc-ambush'`);
-        await waitFor(`document.querySelector('[data-testid="encounter-builder"]')`);
-        await shot('encounter.png');
-        await win.webContents.executeJavaScript(`location.hash = '#/combat/seed-combat-study'`);
+        await waitFor(`document.querySelector('[data-testid="encounter-view"]')`);
+        await shot('encounter-levels.png');
+        await win.webContents.executeJavaScript(`location.hash = '#/new/stat'`);
+        await waitFor(`document.querySelector('[data-testid="stat-editor"]')`);
+        await shot('editor-save.png');
+        await click('Cancel');
+        await waitFor(`document.querySelector('[data-testid="discard-dialog"]')`);
+        await shot('editor-cancel.png');
+        await win.webContents.executeJavaScript(`location.hash = '#/combat/seed-combat-study/edit'`);
         await waitFor(`document.querySelector('[data-testid="tracker"]')`);
-        await shot('tracker.png');
-        await win.webContents.executeJavaScript(
-          `document.querySelector('.spell-block')?.scrollIntoView({ block: 'start', inline: 'nearest' })`,
-        );
-        await shot('tracker-spells.png');
+        await click('Seraphine Vale');
+        await waitFor(`document.querySelector('[data-testid="pc-effects"]')`);
+        await shot('pc-effects.png');
+        await click('Mage');
+        await waitFor(`document.querySelector('[aria-label="Current Strength"]')`);
+        await setNumber('Current Strength', 8);
+        await setNumber('Current Dexterity', 8);
+        await setNumber('Current Intelligence', 13);
+        await setNumber('Current Wisdom', 8);
+        await win.webContents.executeJavaScript(`
+          [...document.querySelectorAll('strong')].find((node) => node.textContent === 'Saving Throws')?.scrollIntoView({ block: 'center' })
+        `);
+        await shot('adjusted-mods.png');
         app.exit(0);
       } catch (error) {
         console.error(error);

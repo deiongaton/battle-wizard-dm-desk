@@ -8,8 +8,8 @@ Battle Wizard is an Electron app. The library you see in the program is the save
 
 Windows builds are in the `release` folder of this repository:
 
-- `release/Battle-Wizard-Setup-1.0.0.exe` — installer
-- `release/Battle-Wizard-Portable-1.0.0.exe` — portable executable, no install step
+- `release/Battle-Wizard-Setup-1.1.0.exe` — installer
+- `release/Battle-Wizard-Portable-1.1.0.exe` — portable executable, no install step
 
 The build is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**.
 

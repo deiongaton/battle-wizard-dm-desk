@@ -1,10 +1,13 @@
 import {
   ABILITY_NAME,
+  SKILL_ABILITIES,
+  type AbilityKey,
   type Difficulty,
   type Encounter,
   type InnateGroup,
   type LimitedUse,
   type PlayerCharacter,
+  type SkillEntry,
   type Speeds,
   type SpellTier,
   type StatBlock,
@@ -279,6 +282,7 @@ export interface EncounterBudget {
   adjustedXp: number;
   partySize: number;
   partyLevel: number;
+  characterLevels: { name: string; level: number }[] | null;
   difficulty: Difficulty | null;
   thresholds: { easy: number; medium: number; hard: number; deadly: number } | null;
   lines: { name: string; count: number; xp: number }[];
@@ -306,19 +310,35 @@ export function encounterBudget(
     rawXp += xp * count;
     lines.push({ name: stat.name || 'Creature', count, xp });
   }
-  const linked = encounter.pcIds.filter((id) => pcs.some((pc) => pc.id === id)).length;
-  const partySize = encounter.partySizeOverride ?? linked;
+  const linkedPcs = encounter.pcIds
+    .map((id) => pcs.find((pc) => pc.id === id))
+    .filter((pc): pc is PlayerCharacter => Boolean(pc));
+  const characterLevels = linkedPcs.length
+    ? linkedPcs.map((pc) => ({ name: pc.name || 'Character', level: Math.min(20, Math.max(1, Math.trunc(pc.level || 1))) }))
+    : null;
+  const partySize = characterLevels ? characterLevels.length : (encounter.partySizeOverride ?? 0);
   const partyLevel = Math.min(20, Math.max(1, Math.trunc(encounter.partyLevel || 1)));
   const multiplier = multiplierFor(monsterCount, partySize);
   const adjustedXp = rawXp * multiplier;
-  const band = THRESHOLDS[partyLevel];
-  const thresholds =
-    partySize > 0 && band
+  const thresholds = characterLevels
+    ? characterLevels.reduce(
+        (sum, pc) => {
+          const band = THRESHOLDS[pc.level];
+          return {
+            easy: sum.easy + band[0],
+            medium: sum.medium + band[1],
+            hard: sum.hard + band[2],
+            deadly: sum.deadly + band[3],
+          };
+        },
+        { easy: 0, medium: 0, hard: 0, deadly: 0 },
+      )
+    : partySize > 0
       ? {
-          easy: band[0] * partySize,
-          medium: band[1] * partySize,
-          hard: band[2] * partySize,
-          deadly: band[3] * partySize,
+          easy: THRESHOLDS[partyLevel][0] * partySize,
+          medium: THRESHOLDS[partyLevel][1] * partySize,
+          hard: THRESHOLDS[partyLevel][2] * partySize,
+          deadly: THRESHOLDS[partyLevel][3] * partySize,
         }
       : null;
   let difficulty: Difficulty | null = null;
@@ -336,11 +356,70 @@ export function encounterBudget(
     adjustedXp,
     partySize,
     partyLevel,
+    characterLevels,
     difficulty,
     thresholds,
     lines,
     missing,
   };
+}
+
+/** 1 -> A, 26 -> Z, 27 -> AA. */
+export function columnLabel(index: number): string {
+  let n = Math.max(1, Math.trunc(index));
+  let label = '';
+  while (n > 0) {
+    n -= 1;
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26);
+  }
+  return label;
+}
+
+export function skillAbilityKey(skill: { name: string; ability?: AbilityKey }): AbilityKey | null {
+  if (skill.ability) return skill.ability;
+  const known = SKILL_ABILITIES.find((entry) => entry.name.toLowerCase() === skill.name.trim().toLowerCase());
+  return known?.ability ?? null;
+}
+
+export function abilityDelta(base: Record<AbilityKey, number>, current: Record<AbilityKey, number>, key: AbilityKey): number {
+  return abilityMod(current[key]) - abilityMod(base[key]);
+}
+
+export interface AdjustedNumber {
+  original: number;
+  current: number;
+}
+
+export function adjustedSave(stat: StatBlock, key: AbilityKey, currentAbilities: Record<AbilityKey, number>): AdjustedNumber {
+  const prof = statProficiency(stat);
+  const original = stat.saveOverrides[key] ?? abilityMod(stat.abilities[key]) + prof;
+  return { original, current: original + abilityDelta(stat.abilities, currentAbilities, key) };
+}
+
+export function adjustedSkill(stat: StatBlock, skill: SkillEntry, currentAbilities: Record<AbilityKey, number>): AdjustedNumber {
+  const ability = skillAbilityKey(skill);
+  const original = skill.modifier;
+  return { original, current: ability ? original + abilityDelta(stat.abilities, currentAbilities, ability) : original };
+}
+
+export function adjustedPassiveScore(stat: StatBlock, currentAbilities: Record<AbilityKey, number>): AdjustedNumber {
+  const original = passivePerception(stat);
+  const perception = stat.skills.find((skill) => skill.name.trim().toLowerCase() === 'perception');
+  if (stat.passivePerception == null && perception) {
+    return { original, current: 10 + adjustedSkill(stat, perception, currentAbilities).current };
+  }
+  return { original, current: original + abilityDelta(stat.abilities, currentAbilities, 'wis') };
+}
+
+export function adjustedSpellNumber(stat: StatBlock, ability: AbilityKey, value: number | null, currentAbilities: Record<AbilityKey, number>): AdjustedNumber | null {
+  if (value == null) return null;
+  return { original: value, current: value + abilityDelta(stat.abilities, currentAbilities, ability) };
+}
+
+export function formatAdjusted(original: number, current: number): string {
+  if (original === current) return formatMod(original);
+  return `${formatMod(current)} (was ${formatMod(original)})`;
 }
 
 export function rollInitiative(dexScore: number, random: () => number = Math.random): number {

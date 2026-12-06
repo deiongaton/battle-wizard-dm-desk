@@ -1,3 +1,4 @@
+import { columnLabel } from './rules';
 import {
   ABILITY_KEYS,
   SIZES,
@@ -5,6 +6,7 @@ import {
   type AbilityKey,
   type Combat,
   type CreatureState,
+  type EffectNote,
   type Encounter,
   type EncounterCreature,
   type Feature,
@@ -148,6 +150,7 @@ export function createPc(partial: Partial<PlayerCharacter> = {}): PlayerCharacte
   return {
     id: partial.id ?? uid(),
     name: partial.name ?? 'New Character',
+    level: partial.level ?? 1,
     maxHp: partial.maxHp ?? 10,
     ac: partial.ac ?? 10,
     dexScore: partial.dexScore ?? 10,
@@ -203,7 +206,7 @@ export function pcStateFrom(pc: PlayerCharacter, instanceId = uid()): PcState {
     modifiedAc: pc.ac,
     dexScore: pc.dexScore,
     initiative: null,
-    conditions: '',
+    effects: [],
   };
 }
 
@@ -322,7 +325,7 @@ export function encounterCreatureLabels(
     for (let i = 0; i < count; i += 1) {
       const n = (seen.get(row.statBlockId) ?? 0) + 1;
       seen.set(row.statBlockId, n);
-      labels.push(total > 1 ? `${name} ${n}` : name);
+      labels.push(total > 1 ? `${name} ${columnLabel(n)}` : name);
     }
     return { rowId: row.id, labels };
   });
@@ -374,11 +377,11 @@ export function addCreaturesToCombat(combat: Combat, stat: StatBlock, count: num
     creatures = creatures.map((creature) => {
       if (creature.statBlockId !== source.id) return creature;
       index += 1;
-      return { ...creature, displayName: `${source.name} ${index}` };
+      return { ...creature, displayName: `${source.name} ${columnLabel(index)}` };
     });
   }
   const labels = numberThem
-    ? Array.from({ length: n }, (_, index) => `${source.name} ${same.length + 1 + index}`)
+    ? Array.from({ length: n }, (_, index) => `${source.name} ${columnLabel(same.length + 1 + index)}`)
     : [source.name];
   const created = labels.map((label) => blankCreatureState(source, label));
   return {
@@ -701,6 +704,7 @@ function normalizePc(raw: unknown): PlayerCharacter | null {
   return createPc({
     id: str(record.id) || uid(),
     name: str(record.name) || 'Unnamed character',
+    level: Math.min(20, Math.max(1, int(record.level, 1))),
     maxHp: int(record.maxHp, 1),
     ac: int(record.ac, 10),
     dexScore: int(record.dexScore, 10),
@@ -778,6 +782,22 @@ function normalizeCreatureState(raw: unknown): CreatureState | null {
   };
 }
 
+function normalizeEffects(raw: unknown, legacyText: string): EffectNote[] {
+  const fromList = Array.isArray(raw)
+    ? raw.flatMap((entry) => {
+        const effect = asRecord(entry);
+        if (!effect || !str(effect.text).trim()) return [];
+        return [{ id: str(effect.id) || uid(), text: str(effect.text).trim() }];
+      })
+    : [];
+  if (fromList.length > 0) return fromList;
+  return legacyText
+    .split(/\n|;|•/g)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((text) => ({ id: uid(), text }));
+}
+
 function normalizePcState(raw: unknown): PcState | null {
   const record = asRecord(raw);
   if (!record) return null;
@@ -792,7 +812,7 @@ function normalizePcState(raw: unknown): PcState | null {
     modifiedAc: int(record.modifiedAc, int(record.ac, 10)),
     dexScore: int(record.dexScore, 10),
     initiative: intOrNull(record.initiative),
-    conditions: str(record.conditions),
+    effects: normalizeEffects(record.effects, str(record.conditions)),
   };
 }
 

@@ -3,22 +3,27 @@ import {
   addCreaturesToCombat,
   addPcToCombat,
   advanceTurn,
+  createEmptyCombat,
   createPc,
   removeCombatant,
   saveCombat,
   savePc,
   sortCombatOrder,
 } from '../../../shared/model';
-import { abilityMod, formatCombatTime, formatMod, rollInitiative } from '../../../shared/rules';
+import { abilityMod, formatAdjusted, formatCombatTime, rollInitiative } from '../../../shared/rules';
 import type { Combat } from '../../../shared/types';
 import { useLibrary } from '../store';
 import { PcCard } from './PcCard';
 import { StatBlockView } from './StatBlockView';
-import { Field, Missing, NumberField, WorkspaceHeader } from './ui';
+import { DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
 
-export function Tracker({ id }: { id: string }) {
-  const { library, update, goLibrary } = useLibrary();
-  const combat = library.combats.find((entry) => entry.id === id);
+export function Tracker({ id }: { id?: string }) {
+  const { library, update, goLibrary, openCombat } = useLibrary();
+  const existing = id ? library.combats.find((entry) => entry.id === id) : undefined;
+  const [draft, setDraft] = useState<Combat | null>(() => (id ? null : createEmptyCombat('')));
+  const [baseline] = useState(() => JSON.stringify(draft));
+  const [discarding, setDiscarding] = useState(false);
+  const combat = id ? existing : draft;
   const [creatureQuery, setCreatureQuery] = useState('');
   const [pickedStat, setPickedStat] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -26,7 +31,20 @@ export function Tracker({ id }: { id: string }) {
   const [draftPc, setDraftPc] = useState({ name: '', maxHp: 20, ac: 14, dexScore: 12 });
   if (!combat) return <Missing label="combat" onBack={() => goLibrary('combats')} />;
 
-  const commit = (next: Combat) => update((lib) => saveCombat(lib, next));
+  const commit = (next: Combat) => {
+    if (id) update((lib) => saveCombat(lib, next));
+    else setDraft(next);
+  };
+  const displayName = combat.name.trim() || 'Untitled combat';
+  const requestCancel = () => {
+    if (!id || JSON.stringify(combat) !== baseline) setDiscarding(true);
+    else goLibrary('combats');
+  };
+  const saveDraft = () => {
+    const next = { ...combat, name: displayName };
+    update((lib) => saveCombat(lib, next));
+    openCombat(next.id, 'edit');
+  };
   const viewingId = combat.viewId && combat.order.includes(combat.viewId) ? combat.viewId : combat.activeId;
   const activeName = combatantName(combat, combat.activeId);
   const viewingOther = Boolean(combat.viewId && combat.activeId && combat.viewId !== combat.activeId);
@@ -39,7 +57,18 @@ export function Tracker({ id }: { id: string }) {
 
   return (
     <div className="tracker" data-testid="tracker">
-      <WorkspaceHeader kicker="Combat" title={combat.name || 'Combat'} onBack={() => goLibrary('combats')}>
+      {discarding ? <DiscardDialog name={displayName} onKeep={() => setDiscarding(false)} onDiscard={() => goLibrary('combats')} /> : null}
+      <WorkspaceHeader kicker="Combat" title={displayName} onBack={id ? () => goLibrary('combats') : requestCancel} backLabel={id ? 'Library' : 'Cancel'}>
+        {id ? null : (
+          <>
+            <button type="button" className="btn brass" onClick={saveDraft}>
+              Save
+            </button>
+            <button type="button" className="btn leather" onClick={requestCancel}>
+              Cancel
+            </button>
+          </>
+        )}
         <button type="button" className="btn leather" onClick={() => commit(sortCombatOrder(combat))}>
           Sort turn order
         </button>
@@ -98,6 +127,7 @@ export function Tracker({ id }: { id: string }) {
               const name = rowCreature?.displayName ?? rowPc?.name ?? 'Combatant';
               const initiative = rowCreature?.initiative ?? rowPc?.initiative ?? null;
               const dex = rowCreature?.currentAbilities.dex ?? rowPc?.dexScore ?? 10;
+              const baseDex = rowCreature ? (combat.snapshots[rowCreature.statBlockId]?.abilities.dex ?? dex) : dex;
               const isTurn = combat.activeId === instanceId;
               const isView = viewingId === instanceId;
               return (
@@ -153,7 +183,7 @@ export function Tracker({ id }: { id: string }) {
                   >
                     d20
                   </button>
-                  <span className="dex">Dex {formatMod(abilityMod(dex))}</span>
+                  <span className="dex">Dex {formatAdjusted(abilityMod(baseDex), abilityMod(dex))}</span>
                 </li>
               );
             })}

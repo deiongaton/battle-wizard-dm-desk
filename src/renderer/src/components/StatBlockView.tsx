@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { blankCreatureState, resetUses, restoreStats } from '../../../shared/model';
 import {
   abilityMod,
+  adjustedPassiveScore,
+  adjustedSave,
+  adjustedSkill,
+  adjustedSpellNumber,
   challengePhrase,
   featureHeading,
+  formatAdjusted,
   formatMod,
   formatSpeedLine,
   innateGroupLabel,
   innateIntro,
   preparedIntro,
-  savesLine,
   sensesLine,
-  skillsLine,
   splitSpells,
   statProficiency,
   tierLabel,
@@ -20,6 +23,7 @@ import {
   ABILITY_KEYS,
   ABILITY_NAME,
   ABILITY_SHORT,
+  type AbilityKey,
   type CreatureState,
   type Feature,
   type StatBlock,
@@ -31,11 +35,13 @@ export function StatBlockView({
   instanceName,
   state,
   onChange,
+  presentation = false,
 }: {
   stat: StatBlock;
   instanceName?: string;
   state?: CreatureState;
   onChange?: (next: CreatureState) => void;
+  presentation?: boolean;
 }) {
   const controlled = state != null && onChange != null;
   const [local, setLocal] = useState(() => blankCreatureState(stat, instanceName || stat.name, 'preview'));
@@ -59,7 +65,7 @@ export function StatBlockView({
   return (
     <div className="block-stage" data-testid="stat-block">
       {plaque ? <div className="instance-plaque">{plaque}</div> : null}
-      <article className={down ? 'stat-block is-down' : 'stat-block'}>
+      <article className={`stat-block${down ? ' is-down' : ''}${presentation ? ' presentation' : ''}`}>
         <GoldBar />
         <div className="stat-inner">
           {down ? <div className="down-stamp">Down</div> : null}
@@ -73,25 +79,29 @@ export function StatBlockView({
               <strong>Armor Class</strong> {stat.ac}
               {stat.acNote.trim() ? ` (${stat.acNote.trim()})` : ''}
             </span>
-            <Now
-              label="Current armor class"
-              value={current.currentAc}
-              dirty={current.currentAc !== stat.ac}
-              onChange={(value) => setCurrent((creature) => ({ ...creature, currentAc: value }))}
-            />
+            {presentation ? null : (
+              <Now
+                label="Current armor class"
+                value={current.currentAc}
+                dirty={current.currentAc !== stat.ac}
+                onChange={(value) => setCurrent((creature) => ({ ...creature, currentAc: value }))}
+              />
+            )}
           </p>
           <p className="prop hp-line">
             <span>
               <strong>Hit Points</strong> {stat.hp}
               {stat.hitDice.trim() ? ` (${stat.hitDice.trim()})` : ''}
             </span>
-            <Now
-              label="Current hit points"
-              value={current.currentHp}
-              dirty={current.currentHp !== stat.hp}
-              onChange={(value) => setCurrent((creature) => ({ ...creature, currentHp: value }))}
-            />
-            <span className="hp-tools">
+            {presentation ? null : (
+              <Now
+                label="Current hit points"
+                value={current.currentHp}
+                dirty={current.currentHp !== stat.hp}
+                onChange={(value) => setCurrent((creature) => ({ ...creature, currentHp: value }))}
+              />
+            )}
+            {presentation ? null : <span className="hp-tools">
               <input
                 className="amt"
                 aria-label="Hit point amount"
@@ -116,12 +126,12 @@ export function StatBlockView({
               >
                 Mend
               </button>
-            </span>
+            </span>}
           </p>
           <p className="prop">
             <strong>Speed</strong> {formatSpeedLine(stat.speeds)}
           </p>
-          <div className="current-speeds">
+          {presentation ? null : <div className="current-speeds">
             <span className="current-kicker">Current speed</span>
             <div className="speed-inputs">
               {(['walk', 'fly', 'swim', 'climb', 'burrow'] as const).map((key) => (
@@ -156,7 +166,7 @@ export function StatBlockView({
                 <span>hover</span>
               </label>
             </div>
-          </div>
+          </div>}
           <Taper />
           <div className="ability-grid">
             {ABILITY_KEYS.map((key) => (
@@ -167,7 +177,7 @@ export function StatBlockView({
               </div>
             ))}
           </div>
-          <div className="current-abilities">
+          {presentation ? null : <div className="current-abilities">
             <span className="current-kicker">Current scores</span>
             <div className="ability-grid">
               {ABILITY_KEYS.map((key) => (
@@ -189,13 +199,15 @@ export function StatBlockView({
                 </label>
               ))}
             </div>
-          </div>
+          </div>}
           <Taper />
-          <Properties stat={stat} />
+          <Properties stat={stat} currentAbilities={presentation ? stat.abilities : current.currentAbilities} />
           <Taper />
           {stat.spellcasting.innate.enabled ? (
             <InnateBlock
               stat={stat}
+              currentAbilities={presentation ? stat.abilities : current.currentAbilities}
+              interactive={!presentation}
               spent={current.innateSpent}
               onSpent={(key, value) =>
                 setCurrent((creature) => ({ ...creature, innateSpent: { ...creature.innateSpent, [key]: value } }))
@@ -205,6 +217,8 @@ export function StatBlockView({
           {stat.spellcasting.prepared.enabled ? (
             <PreparedBlock
               stat={stat}
+              currentAbilities={presentation ? stat.abilities : current.currentAbilities}
+              interactive={!presentation}
               spent={current.slotsSpent}
               onSpent={(key, value) =>
                 setCurrent((creature) => ({ ...creature, slotsSpent: { ...creature.slotsSpent, [key]: value } }))
@@ -305,9 +319,9 @@ export function StatBlockView({
               />
             </>
           ) : null}
-          <h3 className="section-title">Effects</h3>
-          {current.effects.length === 0 ? <p className="effects-empty">No conditions or effects yet.</p> : null}
-          <ul className="effects">
+          {presentation ? null : <h3 className="section-title">Effects</h3>}
+          {presentation || current.effects.length > 0 ? null : <p className="effects-empty">No conditions or effects yet.</p>}
+          {presentation ? null : <ul className="effects">
             {current.effects.map((effect) => (
               <li key={effect.id}>
                 <span>{effect.text}</span>
@@ -326,8 +340,8 @@ export function StatBlockView({
                 </button>
               </li>
             ))}
-          </ul>
-          <form
+          </ul>}
+          {presentation ? null : <form
             className="effect-add"
             onSubmit={(event) => {
               event.preventDefault();
@@ -349,8 +363,8 @@ export function StatBlockView({
             <button type="submit" className="ink-btn tiny">
               Add
             </button>
-          </form>
-          <div className="combat-tools">
+          </form>}
+          {presentation ? null : <div className="combat-tools">
             <button type="button" className="ink-btn" onClick={() => setCurrent((creature) => resetUses(creature))}>
               Reset uses
             </button>
@@ -366,7 +380,7 @@ export function StatBlockView({
             <button type="button" className="ink-btn" onClick={() => setCurrent((creature) => restoreStats(creature, stat))}>
               Restore base stats
             </button>
-          </div>
+          </div>}
         </div>
         <GoldBar />
       </article>
@@ -417,9 +431,24 @@ function Now({
   );
 }
 
-function Properties({ stat }: { stat: StatBlock }) {
-  const saves = savesLine(stat);
-  const skills = skillsLine(stat);
+function Properties({ stat, currentAbilities }: { stat: StatBlock; currentAbilities: StatBlock['abilities'] }) {
+  const saves = stat.saveProficiencies
+    .map((key) => {
+      const adjusted = adjustedSave(stat, key, currentAbilities);
+      const short = `${key.slice(0, 1).toUpperCase()}${key.slice(1, 3)}`;
+      return `${short} ${formatAdjusted(adjusted.original, adjusted.current)}`;
+    })
+    .join(', ');
+  const skills = stat.skills
+    .filter((skill) => skill.name.trim())
+    .map((skill) => {
+      const adjusted = adjustedSkill(stat, skill, currentAbilities);
+      return `${skill.name.trim()} ${formatAdjusted(adjusted.original, adjusted.current)}`;
+    })
+    .join(', ');
+  const passive = adjustedPassiveScore(stat, currentAbilities);
+  const sensesBase = sensesLine(stat).replace(/,?\s*passive Perception\s+\d+/i, '');
+  const senses = `${sensesBase ? `${sensesBase}, ` : ''}passive Perception ${passive.current}${passive.current === passive.original ? '' : ` (was ${passive.original})`}`;
   const rows: { label: string; value: string }[] = [];
   if (saves) rows.push({ label: 'Saving Throws', value: saves });
   if (skills) rows.push({ label: 'Skills', value: skills });
@@ -427,7 +456,7 @@ function Properties({ stat }: { stat: StatBlock }) {
   if (stat.damageResistances.trim()) rows.push({ label: 'Damage Resistances', value: stat.damageResistances.trim() });
   if (stat.damageImmunities.trim()) rows.push({ label: 'Damage Immunities', value: stat.damageImmunities.trim() });
   if (stat.conditionImmunities.trim()) rows.push({ label: 'Condition Immunities', value: stat.conditionImmunities.trim() });
-  rows.push({ label: 'Senses', value: sensesLine(stat) });
+  rows.push({ label: 'Senses', value: senses });
   if (stat.languages.trim()) rows.push({ label: 'Languages', value: stat.languages.trim() });
   rows.push({ label: 'Challenge', value: `${stat.cr.trim() || '0'} (${challengeXp(stat)})` });
   rows.push({ label: 'Proficiency Bonus', value: formatMod(statProficiency(stat)) });
@@ -448,20 +477,38 @@ function challengeXp(stat: StatBlock): string {
   return match ? `${match[1]} XP` : phrase;
 }
 
+function spellText(stat: StatBlock, intro: string, ability: AbilityKey, dc: number | null, attack: number | null, currentAbilities: StatBlock['abilities']): string {
+  const liveDc = adjustedSpellNumber(stat, ability, dc, currentAbilities);
+  const liveAttack = adjustedSpellNumber(stat, ability, attack, currentAbilities);
+  let text = intro;
+  if (liveDc && liveDc.current !== liveDc.original) {
+    text = text.replace(`spell save DC ${liveDc.original}`, `spell save DC ${liveDc.current} (was ${liveDc.original})`);
+  }
+  if (liveAttack && liveAttack.current !== liveAttack.original) {
+    text = text.replace(`${formatMod(liveAttack.original)} to hit`, `${formatMod(liveAttack.current)} (was ${formatMod(liveAttack.original)}) to hit`);
+  }
+  return text;
+}
+
 function InnateBlock({
   stat,
+  currentAbilities,
+  interactive,
   spent,
   onSpent,
 }: {
   stat: StatBlock;
+  currentAbilities: StatBlock['abilities'];
+  interactive: boolean;
   spent: Record<string, number>;
   onSpent: (key: string, value: number) => void;
 }) {
   const innate = stat.spellcasting.innate;
   return (
-    <div className="spell-block">
+    <div className={interactive ? 'spell-block' : 'spell-block quiet'}>
       <p className="feature">
-        <strong className="feature-name">Innate Spellcasting.</strong> <span className="feature-text">{innateIntro(stat)}</span>
+        <strong className="feature-name">Innate Spellcasting.</strong>{' '}
+        <span className="feature-text">{spellText(stat, innateIntro(stat), innate.ability, innate.dc, innate.attack, currentAbilities)}</span>
       </p>
       {innate.groups.map((group) => {
         const label = innateGroupLabel(group);
@@ -506,18 +553,25 @@ function InnateBlock({
 
 function PreparedBlock({
   stat,
+  currentAbilities,
+  interactive,
   spent,
   onSpent,
 }: {
   stat: StatBlock;
+  currentAbilities: StatBlock['abilities'];
+  interactive: boolean;
   spent: Record<string, number>;
   onSpent: (key: string, value: number) => void;
 }) {
   const prepared = stat.spellcasting.prepared;
   return (
-    <div className="spell-block">
+    <div className={interactive ? 'spell-block' : 'spell-block quiet'}>
       <p className="feature">
-        <strong className="feature-name">Spellcasting.</strong> <span className="feature-text">{preparedIntro(stat)}</span>
+        <strong className="feature-name">Spellcasting.</strong>{' '}
+        <span className="feature-text">
+          {spellText(stat, preparedIntro(stat), prepared.ability, prepared.dc, prepared.attack, currentAbilities)}
+        </span>
       </p>
       {prepared.tiers.map((tier) => (
         <p key={tier.id} className="spell-line">

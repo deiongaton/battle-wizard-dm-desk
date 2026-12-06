@@ -1,20 +1,23 @@
 import type { ReactNode } from 'react';
+import { Modal } from './Modal';
 
 export function WorkspaceHeader({
   kicker,
   title,
   onBack,
+  backLabel = 'Library',
   children,
 }: {
   kicker: string;
   title: string;
   onBack: () => void;
+  backLabel?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="workspace-head">
       <button type="button" className="btn leather" onClick={onBack}>
-        Library
+        {backLabel}
       </button>
       <div className="workspace-title">
         <p className="kicker">{kicker}</p>
@@ -22,6 +25,30 @@ export function WorkspaceHeader({
       </div>
       <div className="workspace-actions">{children}</div>
     </div>
+  );
+}
+
+export function DiscardDialog({
+  name,
+  onKeep,
+  onDiscard,
+}: {
+  name: string;
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <Modal title="Discard changes?" onClose={onKeep}>
+      <p data-testid="discard-dialog">Are you sure? Progress on '{name}' will be lost.</p>
+      <div className="modal-actions">
+        <button type="button" className="btn leather" onClick={onKeep}>
+          Keep editing
+        </button>
+        <button type="button" className="btn danger" onClick={onDiscard}>
+          Discard
+        </button>
+      </div>
+    </Modal>
   );
 }
 
