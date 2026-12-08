@@ -9,7 +9,8 @@ export type ViewMode = 'view' | 'edit';
 export type View =
   | { name: 'library' }
   | { name: RecordKind; id: string; mode: ViewMode }
-  | { name: 'new'; kind: RecordKind };
+  | { name: 'new'; kind: RecordKind }
+  | { name: 'dm-screen' };
 
 interface StoreValue {
   library: LibraryFile;
@@ -27,6 +28,7 @@ interface StoreValue {
   openPc: (id: string, mode?: ViewMode) => void;
   openCombat: (id: string, mode?: ViewMode) => void;
   openNew: (kind: RecordKind) => void;
+  openDmScreen: () => void;
   setSection: (section: Section) => void;
 }
 
@@ -43,6 +45,7 @@ function parseHash(hash: string): View | null {
   if (!cleaned) return null;
   const [name, id = '', mode = ''] = cleaned.split('/');
   if (name === 'library') return { name: 'library' };
+  if (name === 'dm-screen') return { name: 'dm-screen' };
   if (name === 'new' && isRecordKind(id)) return { name: 'new', kind: id };
   if (isRecordKind(name) && id) {
     return { name, id: decodeURIComponent(id), mode: mode === 'edit' ? 'edit' : 'view' };
@@ -52,12 +55,13 @@ function parseHash(hash: string): View | null {
 
 function hashFor(view: View): string {
   if (view.name === 'library') return '#/library';
+  if (view.name === 'dm-screen') return '#/dm-screen';
   if (view.name === 'new') return `#/new/${view.kind}`;
   return `#/${view.name}/${encodeURIComponent(view.id)}${view.mode === 'edit' ? '/edit' : ''}`;
 }
 
 function sessionFrom(view: View, section: Section): SessionFile {
-  if (view.name === 'library' || view.name === 'new') return { view: 'library', section };
+  if (view.name === 'library' || view.name === 'new' || view.name === 'dm-screen') return { view: 'library', section };
   return { view: view.name, id: view.id, mode: view.mode, section };
 }
 
@@ -99,25 +103,10 @@ async function writeSession(session: SessionFile): Promise<void> {
   localStorage.setItem('mythwright.session', JSON.stringify(session));
 }
 
-function viewFromSession(session: SessionFile): View {
-  const mode: ViewMode = session.mode === 'edit' ? 'edit' : 'view';
-  switch (session.view) {
-    case 'stat':
-      return session.id ? { name: 'stat', id: session.id, mode } : { name: 'library' };
-    case 'encounter':
-      return session.id ? { name: 'encounter', id: session.id, mode } : { name: 'library' };
-    case 'pc':
-      return session.id ? { name: 'pc', id: session.id, mode } : { name: 'library' };
-    case 'combat':
-      return session.id ? { name: 'combat', id: session.id, mode } : { name: 'library' };
-    default:
-      return { name: 'library' };
-  }
-}
-
 function titleFor(view: View, library: LibraryFile): string {
   const name = (() => {
     if (view.name === 'new') return 'New';
+    if (view.name === 'dm-screen') return 'DM Screen';
     if (view.name === 'library') return 'Library';
     if (view.name === 'stat') return library.statBlocks.find((entry) => entry.id === view.id)?.name;
     if (view.name === 'encounter') return library.encounters.find((entry) => entry.id === view.id)?.name;
@@ -158,10 +147,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setUserDataPath(dataPath);
         if (!disk) await writeLibrary(next);
         if (session?.section) setSection(session.section);
-        const hashed = parseHash(window.location.hash);
-        if (hashed && hashed.name !== 'library') setView(hashed);
-        else if (session) setView(viewFromSession(session));
-        else setView({ name: 'library' });
+        setView({ name: 'library' });
+        if (window.location.hash !== '#/library') window.location.hash = '#/library';
       } catch (error) {
         if (cancel) return;
         setLibrary(seedLibrary());
@@ -277,6 +264,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSection(kind === 'stat' ? 'statBlocks' : kind === 'encounter' ? 'encounters' : kind === 'pc' ? 'pcs' : 'combats');
       setView({ name: 'new', kind });
     },
+    openDmScreen: () => setView({ name: 'dm-screen' }),
     setSection,
   };
 

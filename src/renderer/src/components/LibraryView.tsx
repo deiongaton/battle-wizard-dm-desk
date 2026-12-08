@@ -1,23 +1,16 @@
 import { useMemo, useState } from 'react';
-import {
-  duplicateCombat,
-  duplicateEncounter,
-  duplicatePc,
-  duplicateStatBlock,
-  saveCombat,
-  saveEncounter,
-  savePc,
-  saveStat,
-} from '../../../shared/model';
+import { duplicateStatBlock, saveCombat, saveEncounter, savePc, saveStat } from '../../../shared/model';
 import { formatXp, parseCr, statXp } from '../../../shared/rules';
 import type { Combat, Encounter, PlayerCharacter, StatBlock } from '../../../shared/types';
 import { useLibrary, type Section } from '../store';
 import { Modal } from './Modal';
+import { useIo } from './Shell';
 
 type CrBand = 'all' | '0-1' | '2-4' | '5-10' | '11-16' | '17+';
 
 export function LibraryView() {
   const store = useLibrary();
+  const io = useIo();
   const { library } = store;
   const [rename, setRename] = useState<{ section: Section; id: string; name: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ section: Section; id: string; name: string; detail: string } | null>(null);
@@ -72,8 +65,23 @@ export function LibraryView() {
   return (
     <div className="library" data-testid="library">
       <div className="library-intro">
-        <h2>The library</h2>
-        <p>Everything you save lives here: creatures, encounters, characters, and fights in progress. The file on disk is only the drawer underneath.</p>
+        <div className="library-intro-row">
+          <div>
+            <h2>The library</h2>
+            <p>Everything you save lives here: creatures, encounters, characters, and fights in progress. The file on disk is only the drawer underneath.</p>
+          </div>
+          <div className="library-io">
+            <button type="button" className="btn brass" onClick={() => void io.beginImport()}>
+              Import Library
+            </button>
+            <button type="button" className="btn leather" onClick={() => void io.exportLibrary()}>
+              Export Library
+            </button>
+            <button type="button" className="btn brass" onClick={() => store.openDmScreen()}>
+              DM Screen
+            </button>
+          </div>
+        </div>
       </div>
       <div className="library-grid">
         <StatSection
@@ -103,7 +111,6 @@ export function LibraryView() {
           onEdit={(encounter) => store.openEncounter(encounter.id, 'edit')}
           onCreate={() => store.openNew('encounter')}
           onRename={(encounter) => askRename('encounters', encounter.id, encounter.name)}
-          onDuplicate={(encounter) => store.update((lib) => saveEncounter(lib, duplicateEncounter(encounter)))}
           onDelete={(encounter) =>
             askDelete('encounters', encounter.id, encounter.name, 'Combats already started from this encounter are kept.')
           }
@@ -114,7 +121,6 @@ export function LibraryView() {
           onEdit={(pc) => store.openPc(pc.id, 'edit')}
           onCreate={() => store.openNew('pc')}
           onRename={(pc) => askRename('pcs', pc.id, pc.name)}
-          onDuplicate={(pc) => store.update((lib) => savePc(lib, duplicatePc(pc)))}
           onDelete={(pc) =>
             askDelete(
               'pcs',
@@ -130,7 +136,6 @@ export function LibraryView() {
           onEdit={(combat) => store.openCombat(combat.id, 'edit')}
           onCreate={() => store.openNew('combat')}
           onRename={(combat) => askRename('combats', combat.id, combat.name)}
-          onDuplicate={(combat) => store.update((lib) => saveCombat(lib, duplicateCombat(combat)))}
           onDelete={(combat) => askDelete('combats', combat.id, combat.name, 'The in-progress tracker state will be lost.')}
         />
       </div>
@@ -191,9 +196,12 @@ function StatSection({
   onDuplicate: (stat: StatBlock) => void;
   onDelete: (stat: StatBlock) => void;
 }) {
+  const io = useIo();
   const [query, setQuery] = useState('');
   const [band, setBand] = useState<CrBand>('all');
   const [sort, setSort] = useState<'name' | 'cr'>('name');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = stats.find((stat) => stat.id === selectedId) ?? null;
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return stats
@@ -209,9 +217,17 @@ function StatSection({
     <section className="library-section" data-testid="library-stats">
       <header>
         <h3>Stat blocks</h3>
-        <button type="button" className="btn brass small" onClick={onCreate}>
-          New
-        </button>
+        <div className="section-actions">
+          <button type="button" className="btn leather small" onClick={() => void io.importCreature()}>
+            Import Creature
+          </button>
+          <button type="button" className="btn leather small" onClick={() => selected && void io.exportCreature(selected)} disabled={!selected}>
+            Export Creature
+          </button>
+          <button type="button" className="btn brass small" onClick={onCreate}>
+            New
+          </button>
+        </div>
       </header>
       <div className="filters">
         <input aria-label="Search stat blocks" placeholder="Search name, type, CR" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -231,7 +247,7 @@ function StatSection({
       <div className="entry-list">
         {visible.length === 0 ? <p className="empty">No stat blocks match.</p> : null}
         {visible.map((stat) => (
-          <article key={stat.id} className="entry">
+          <article key={stat.id} className={stat.id === selectedId ? 'entry selected' : 'entry'} onClick={() => setSelectedId(stat.id)}>
             <div>
               <h4>{stat.name}</h4>
               <p>
@@ -260,7 +276,6 @@ function EncounterSection({
   onEdit,
   onCreate,
   onRename,
-  onDuplicate,
   onDelete,
 }: {
   encounters: Encounter[];
@@ -270,7 +285,6 @@ function EncounterSection({
   onEdit: (encounter: Encounter) => void;
   onCreate: () => void;
   onRename: (encounter: Encounter) => void;
-  onDuplicate: (encounter: Encounter) => void;
   onDelete: (encounter: Encounter) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -308,7 +322,6 @@ function EncounterSection({
                 onView={() => onView(encounter)}
                 onEdit={() => onEdit(encounter)}
                 onRename={() => onRename(encounter)}
-                onDuplicate={() => onDuplicate(encounter)}
                 onDelete={() => onDelete(encounter)}
               />
             </article>
@@ -325,7 +338,6 @@ function PcSection({
   onEdit,
   onCreate,
   onRename,
-  onDuplicate,
   onDelete,
 }: {
   pcs: PlayerCharacter[];
@@ -333,7 +345,6 @@ function PcSection({
   onEdit: (pc: PlayerCharacter) => void;
   onCreate: () => void;
   onRename: (pc: PlayerCharacter) => void;
-  onDuplicate: (pc: PlayerCharacter) => void;
   onDelete: (pc: PlayerCharacter) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -364,7 +375,6 @@ function PcSection({
               onView={() => onView(pc)}
               onEdit={() => onEdit(pc)}
               onRename={() => onRename(pc)}
-              onDuplicate={() => onDuplicate(pc)}
               onDelete={() => onDelete(pc)}
             />
           </article>
@@ -380,7 +390,6 @@ function CombatSection({
   onEdit,
   onCreate,
   onRename,
-  onDuplicate,
   onDelete,
 }: {
   combats: Combat[];
@@ -388,7 +397,6 @@ function CombatSection({
   onEdit: (combat: Combat) => void;
   onCreate: () => void;
   onRename: (combat: Combat) => void;
-  onDuplicate: (combat: Combat) => void;
   onDelete: (combat: Combat) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -424,7 +432,6 @@ function CombatSection({
               onView={() => onView(combat)}
               onEdit={() => onEdit(combat)}
               onRename={() => onRename(combat)}
-              onDuplicate={() => onDuplicate(combat)}
               onDelete={() => onDelete(combat)}
             />
           </article>
@@ -446,13 +453,13 @@ function Actions({
   onView: () => void;
   onEdit: () => void;
   onRename: () => void;
-  onDuplicate: () => void;
+  onDuplicate?: () => void;
   onDelete: () => void;
   viewLabel?: string;
   editLabel?: string;
 }) {
   return (
-    <div className="entry-actions">
+    <div className="entry-actions" onClick={(event) => event.stopPropagation()}>
       <button type="button" className="btn brass small" onClick={onView}>
         {viewLabel}
       </button>
@@ -462,9 +469,11 @@ function Actions({
       <button type="button" className="btn leather small" onClick={onRename}>
         Rename
       </button>
-      <button type="button" className="btn leather small" onClick={onDuplicate}>
-        Duplicate
-      </button>
+      {onDuplicate ? (
+        <button type="button" className="btn leather small" onClick={onDuplicate}>
+          Duplicate
+        </button>
+      ) : null}
       <button type="button" className="btn danger small" onClick={onDelete}>
         Delete
       </button>

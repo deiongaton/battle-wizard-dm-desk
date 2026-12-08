@@ -1,7 +1,7 @@
 {
   "name": "battle-wizard",
   "productName": "Battle Wizard",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A desktop desk for Dungeons & Dragons 5th edition stat blocks, encounters, and combat.",
   "author": "Battle Wizard",
   "private": true,

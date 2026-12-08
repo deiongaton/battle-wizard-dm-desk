@@ -124,47 +124,39 @@ function scheduleShots(win: BrowserWindow): void {
             [...document.querySelectorAll('button')].find((button) => (button.textContent || '').replace(/\\s+/g, ' ').includes(${JSON.stringify(label)}))?.click()
           `);
         };
-        const setNumber = async (label: string, value: number) => {
-          await win.webContents.executeJavaScript(`
-            (() => {
-              const input = document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)});
-              if (!input) return false;
-              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-              setter.call(input, ${JSON.stringify(String(value))});
-              input.dispatchEvent(new Event('input', { bubbles: true }));
-              return true;
-            })()
-          `);
-        };
         await waitFor(`document.querySelector('[data-testid="library"]')`);
+        await win.webContents.executeJavaScript(`document.querySelector('[data-testid="library-stats"] .entry')?.click()`);
+        await waitFor(`document.querySelector('[data-testid="library-stats"] .entry.selected')`);
         await shot('library.png');
-        await win.webContents.executeJavaScript(`location.hash = '#/stat/seed-mage'`);
-        await waitFor(`document.querySelector('[data-testid="stat-view"]')`);
-        await shot('view-stat.png');
         await win.webContents.executeJavaScript(`location.hash = '#/encounter/seed-enc-ambush'`);
-        await waitFor(`document.querySelector('[data-testid="encounter-view"]')`);
-        await shot('encounter-levels.png');
-        await win.webContents.executeJavaScript(`location.hash = '#/new/stat'`);
-        await waitFor(`document.querySelector('[data-testid="stat-editor"]')`);
-        await shot('editor-save.png');
-        await click('Cancel');
-        await waitFor(`document.querySelector('[data-testid="discard-dialog"]')`);
-        await shot('editor-cancel.png');
-        await win.webContents.executeJavaScript(`location.hash = '#/combat/seed-combat-study/edit'`);
-        await waitFor(`document.querySelector('[data-testid="tracker"]')`);
-        await click('Seraphine Vale');
-        await waitFor(`document.querySelector('[data-testid="pc-effects"]')`);
-        await shot('pc-effects.png');
-        await click('Mage');
-        await waitFor(`document.querySelector('[aria-label="Current Strength"]')`);
-        await setNumber('Current Strength', 8);
-        await setNumber('Current Dexterity', 8);
-        await setNumber('Current Intelligence', 13);
-        await setNumber('Current Wisdom', 8);
+        await waitFor(`document.querySelector('[data-testid="begin-combat"]')`);
+        await shot('encounter-begin.png');
+        await click('Begin Combat');
+        await waitFor(`document.querySelector('[data-testid="turn-advance"]') && document.querySelector('[data-testid="turn-advance"]').textContent.includes('Begin')`);
+        await shot('tracker-begin.png');
+        await win.webContents.executeJavaScript(`document.querySelector('[data-testid="turn-advance"]').click()`);
+        await waitFor(`document.querySelector('[data-testid="turn-advance"]').textContent.includes('Next') && document.querySelector('[data-testid="cheat-sheet"]')`);
+        await shot('tracker-cheatsheet.png');
+        await win.webContents.executeJavaScript(`location.hash = '#/dm-screen'`);
+        await waitFor(`document.querySelector('[data-testid="dm-screen"]')`);
+        await shot('dm-screen.png');
+        await click('Add panel');
+        await waitFor(`document.querySelector('.dm-add input')`);
         await win.webContents.executeJavaScript(`
-          [...document.querySelectorAll('strong')].find((node) => node.textContent === 'Saving Throws')?.scrollIntoView({ block: 'center' })
+          (() => {
+            const input = document.querySelector('.dm-add input');
+            const area = document.querySelector('.dm-add textarea');
+            const setInput = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            const setArea = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+            setInput.call(input, 'Table ruling');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            setArea.call(area, '**House rule.**\\n- Advantage on the first roll.\\n| Roll | Result |\\n| 1 | Reroll |');
+            area.dispatchEvent(new Event('input', { bubbles: true }));
+          })()
         `);
-        await shot('adjusted-mods.png');
+        await click('Save panel');
+        await waitFor(`[...document.querySelectorAll('h3')].some((node) => node.textContent === 'Table ruling')`);
+        await shot('dm-screen-custom.png');
         app.exit(0);
       } catch (error) {
         console.error(error);
@@ -268,6 +260,37 @@ ipcMain.handle('library:export', async (_event, data: unknown) => {
   if (result.canceled || !result.filePath) return { ok: false, canceled: true };
   writeJson(result.filePath, data);
   return { ok: true, path: result.filePath };
+});
+
+ipcMain.handle('json:export', async (_event, payload: unknown) => {
+  const record = payload && typeof payload === 'object' ? (payload as { data?: unknown; defaultPath?: string; title?: string }) : {};
+  const options: Electron.SaveDialogOptions = {
+    title: typeof record.title === 'string' ? record.title : 'Export JSON',
+    defaultPath: typeof record.defaultPath === 'string' ? record.defaultPath : 'export.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  };
+  const parent = focusedWindow();
+  const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+  writeJson(result.filePath, record.data ?? null);
+  return { ok: true, path: result.filePath };
+});
+
+ipcMain.handle('json:import', async (_event, title: unknown) => {
+  const options: Electron.OpenDialogOptions = {
+    title: typeof title === 'string' ? title : 'Import JSON',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    properties: ['openFile'],
+  };
+  const parent = focusedWindow();
+  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
+  if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true };
+  try {
+    const data = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf8')) as unknown;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: 'That file is not valid JSON.' };
+  }
 });
 
 ipcMain.handle('library:import', async () => {

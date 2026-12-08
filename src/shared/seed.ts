@@ -206,6 +206,7 @@ export function sampleCombat(lib: LibraryFile): Combat {
     ...combat,
     id: 'seed-combat-study',
     round: 2,
+    started: true,
     createdAt: STAMP,
     updatedAt: STAMP,
     creatures: combat.creatures.map((creature) => {

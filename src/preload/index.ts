@@ -9,6 +9,8 @@ const api = {
   saveSessionSync: (data: unknown) => ipcRenderer.sendSync('session:save-sync', data) as { ok: boolean },
   exportLibrary: (data: unknown) => ipcRenderer.invoke('library:export', data),
   importLibrary: () => ipcRenderer.invoke('library:import'),
+  exportJson: (payload: { data: unknown; defaultPath: string; title: string }) => ipcRenderer.invoke('json:export', payload),
+  importJson: (title: string) => ipcRenderer.invoke('json:import', title),
   userDataPath: () => ipcRenderer.invoke('app:userData'),
   setTitle: (title: string) => ipcRenderer.invoke('window:title', title),
   onMenu: (callback: (action: 'export' | 'import') => void) => {

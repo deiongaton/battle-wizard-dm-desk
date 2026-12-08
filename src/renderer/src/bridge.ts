@@ -7,6 +7,8 @@ export interface MythwrightBridge {
   saveSessionSync(data: unknown): { ok: boolean };
   exportLibrary(data: unknown): Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>;
   importLibrary(): Promise<{ ok: boolean; canceled?: boolean; data?: unknown; error?: string }>;
+  exportJson(payload: { data: unknown; defaultPath: string; title: string }): Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }>;
+  importJson(title: string): Promise<{ ok: boolean; canceled?: boolean; data?: unknown; error?: string }>;
   userDataPath(): Promise<string>;
   setTitle(title: string): Promise<void>;
   onMenu(callback: (action: 'export' | 'import') => void): () => void;

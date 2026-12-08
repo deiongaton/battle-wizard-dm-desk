@@ -91,6 +91,7 @@ describe('rules', () => {
       encounterId: null,
       round: 1,
       order: [fast.instanceId, tiedLowDex.instanceId, tiedHighDex.instanceId],
+      started: false,
       activeId: null,
       viewId: 'g1',
       creatures: [fast, tiedLowDex, tiedHighDex],
@@ -101,6 +102,7 @@ describe('rules', () => {
     });
     expect(combat.order).toEqual(['g2', 'm1', 'g1']);
     const started = advanceTurn(combat, 1);
+    expect(started.started).toBe(true);
     expect(started.activeId).toBe('g2');
     expect(started.round).toBe(1);
     expect(started.viewId).toBeNull();
@@ -108,6 +110,10 @@ describe('rules', () => {
     const wrapped = advanceTurn(advanceTurn(advanceTurn(started, 1), 1), 1);
     expect(wrapped.activeId).toBe('g2');
     expect(wrapped.round).toBe(2);
+    const rewound = advanceTurn(started, -1);
+    expect(rewound.started).toBe(false);
+    expect(rewound.activeId).toBeNull();
+    expect(rewound.round).toBe(0);
   });
 
   it('duplicates a combat without sharing instance ids', () => {

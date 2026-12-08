@@ -1,4 +1,5 @@
 import { columnLabel } from './rules';
+import { defaultDmScreen, defaultPanel } from './srd';
 import {
   ABILITY_KEYS,
   SIZES,
@@ -6,6 +7,8 @@ import {
   type AbilityKey,
   type Combat,
   type CreatureState,
+  type DmPanel,
+  type DmScreen,
   type EffectNote,
   type Encounter,
   type EncounterCreature,
@@ -216,7 +219,8 @@ export function createEmptyCombat(name = 'Untitled Combat'): Combat {
     id: uid(),
     name,
     encounterId: null,
-    round: 1,
+    round: 0,
+    started: false,
     order: [],
     activeId: null,
     viewId: null,
@@ -354,7 +358,8 @@ export function createCombatFromEncounter(lib: LibraryFile, encounter: Encounter
     id: uid(),
     name: name?.trim() || encounter.name || 'Combat',
     encounterId: encounter.id,
-    round: 1,
+    round: 0,
+    started: false,
     order: [...creatures.map((creature) => creature.instanceId), ...pcs.map((pc) => pc.instanceId)],
     activeId: null,
     viewId: null,
@@ -438,14 +443,20 @@ export function sortCombatOrder(combat: Combat): Combat {
   return { ...combat, order };
 }
 
+export function combatInProgress(combat: Combat): boolean {
+  return combat.started && combat.activeId != null && combat.order.includes(combat.activeId);
+}
+
 export function advanceTurn(combat: Combat, direction: 1 | -1): Combat {
   if (combat.order.length === 0) return combat;
-  const known = combat.activeId != null && combat.order.includes(combat.activeId);
-  if (!known) {
-    const id = direction === 1 ? combat.order[0] : combat.order[combat.order.length - 1];
-    return landOn(combat, id, combat.round, direction === 1);
+  if (!combatInProgress(combat)) {
+    if (direction < 0) return { ...combat, started: false, activeId: null, viewId: null, round: 0 };
+    return landOn({ ...combat, started: true }, combat.order[0], 1, true);
   }
   const index = combat.order.indexOf(combat.activeId as string);
+  if (direction < 0 && index <= 0 && combat.round <= 1) {
+    return { ...combat, started: false, activeId: null, viewId: null, round: 0 };
+  }
   let nextIndex = index + direction;
   let round = combat.round;
   if (nextIndex >= combat.order.length) {
@@ -845,7 +856,10 @@ function normalizeCombat(raw: unknown): Combat | null {
     id: str(record.id) || uid(),
     name: str(record.name) || 'Combat',
     encounterId: str(record.encounterId) || null,
-    round: Math.max(1, int(record.round, 1)),
+    round: (typeof record.started === 'boolean' ? record.started : Boolean(activeId && known.has(activeId)))
+      ? Math.max(1, int(record.round, 1))
+      : 0,
+    started: typeof record.started === 'boolean' ? record.started : Boolean(activeId && known.has(activeId)),
     order,
     activeId: activeId && known.has(activeId) ? activeId : null,
     viewId: viewId && known.has(viewId) ? viewId : null,
@@ -871,7 +885,59 @@ export function normalizeLibrary(raw: unknown): LibraryFile {
     encounters: (record.encounters as unknown[]).map(normalizeEncounter).filter((entry): entry is Encounter => entry !== null),
     pcs: (record.pcs as unknown[]).map(normalizePc).filter((entry): entry is PlayerCharacter => entry !== null),
     combats: (record.combats as unknown[]).map(normalizeCombat).filter((entry): entry is Combat => entry !== null),
+    dmScreen: readDmScreen(record.dmScreen),
   };
+}
+
+export function numberedCopyName(existing: string[], name: string): string {
+  const base = name.trim() || 'Untitled creature';
+  if (!existing.includes(base)) return base;
+  let n = 2;
+  while (existing.includes(`${base} (${n})`)) n += 1;
+  return `${base} (${n})`;
+}
+
+export function parseCreatureFile(raw: unknown): StatBlock {
+  const record = asRecord(raw);
+  if (!record) throw new Error('That file is not a creature. Export one from Battle Wizard and try again.');
+  if (Array.isArray(record.statBlocks) || Array.isArray(record.encounters) || Array.isArray(record.combats)) {
+    throw new Error('That file is a whole library. Use Import Library instead.');
+  }
+  const nested = asRecord(record.creature) ?? asRecord(record.statBlock);
+  const body = nested ?? record;
+  if (typeof body.name !== 'string' || !body.name.trim()) {
+    throw new Error('That file is not a creature. It needs a name.');
+  }
+  const stat = normalizeStat(body);
+  if (!stat) throw new Error('That file could not be read as a creature.');
+  return stat;
+}
+
+function readDmScreen(raw: unknown): DmScreen | undefined {
+  if (raw == null) return undefined;
+  const record = asRecord(raw);
+  if (!record || !Array.isArray(record.panels)) return defaultDmScreen();
+  const defaults = defaultDmScreen().panels;
+  const used = new Set<string>();
+  const panels: DmPanel[] = [];
+  for (const item of record.panels) {
+    const panel = asRecord(item);
+    if (!panel) continue;
+    const id = str(panel.id) || uid();
+    const builtinDefault = defaultPanel(id);
+    panels.push({
+      id,
+      title: str(panel.title, builtinDefault?.title || 'Untitled panel'),
+      body: typeof panel.body === 'string' ? panel.body : (builtinDefault?.body ?? ''),
+      builtin: Boolean(panel.builtin) || Boolean(builtinDefault),
+      hidden: Boolean(panel.hidden),
+    });
+    used.add(id);
+  }
+  for (const panel of defaults) {
+    if (!used.has(panel.id)) panels.push({ ...panel });
+  }
+  return { panels };
 }
 
 export function mergeLibrary(current: LibraryFile, incoming: LibraryFile): LibraryFile {
@@ -881,6 +947,7 @@ export function mergeLibrary(current: LibraryFile, incoming: LibraryFile): Libra
     encounters: mergeById(current.encounters, incoming.encounters),
     pcs: mergeById(current.pcs, incoming.pcs),
     combats: mergeById(current.combats, incoming.combats),
+    dmScreen: incoming.dmScreen ?? current.dmScreen,
   };
 }
 

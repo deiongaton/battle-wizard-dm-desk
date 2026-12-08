@@ -8,8 +8,8 @@ Battle Wizard is an Electron app. The library you see in the program is the save
 
 Windows builds are in the `release` folder of this repository:
 
-- `release/Battle-Wizard-Setup-1.1.0.exe` — installer
-- `release/Battle-Wizard-Portable-1.1.0.exe` — portable executable, no install step
+- `release/Battle-Wizard-Setup-1.2.0.exe` — installer
+- `release/Battle-Wizard-Portable-1.2.0.exe` — portable executable, no install step
 
 The build is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**.
 
@@ -51,7 +51,7 @@ The in-app Library (stat blocks, encounters, characters, and combats) is written
 | macOS | `~/Library/Application Support/Battle Wizard/library.json` |
 | Linux | `~/.config/Battle Wizard/library.json` |
 
-A combat in progress is one of the saved combats, so reopening the app returns you to that fight. **File → Export Library** and **Import Library** use the system save and open dialogs. Import can replace the library or merge by id.
+A combat in progress is one of the saved combats. The app always opens on the library; resume a fight from the Combats section. **Import Library** and **Export Library** are on that screen and in the File menu. **Import Creature** and **Export Creature** sit beside New on stat blocks. The DM Screen is stored in the same library file, so a library export includes it. Import can replace the library or merge by id.
 
 ## What’s included
 

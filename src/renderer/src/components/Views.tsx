@@ -1,4 +1,4 @@
-import { encounterCreatureLabels } from '../../../shared/model';
+import { createCombatFromEncounter, encounterCreatureLabels, saveCombat, saveEncounter, uniqueName } from '../../../shared/model';
 import { abilityMod, encounterBudget, formatMod, formatXp } from '../../../shared/rules';
 import { useLibrary } from '../store';
 import { StatBlockView } from './StatBlockView';
@@ -21,7 +21,7 @@ export function StatView({ id }: { id: string }) {
 }
 
 export function EncounterView({ id }: { id: string }) {
-  const { library, goLibrary, openEncounter } = useLibrary();
+  const { library, update, goLibrary, openEncounter, openCombat } = useLibrary();
   const encounter = library.encounters.find((entry) => entry.id === id);
   if (!encounter) return <Missing label="encounter" onBack={() => goLibrary('encounters')} />;
   const budget = encounterBudget(encounter, library.statBlocks, library.pcs);
@@ -31,6 +31,24 @@ export function EncounterView({ id }: { id: string }) {
       <WorkspaceHeader kicker="Encounter" title={encounter.name || 'Untitled encounter'} onBack={() => goLibrary('encounters')}>
         <button type="button" className="btn brass" onClick={() => openEncounter(encounter.id, 'edit')}>
           Edit
+        </button>
+        <button
+          type="button"
+          className="btn brass"
+          data-testid="begin-combat"
+          disabled={encounter.creatures.length === 0 && encounter.pcIds.length === 0}
+          onClick={() => {
+            const next = { ...encounter, name: encounter.name.trim() || 'Untitled encounter' };
+            const combat = createCombatFromEncounter(
+              library,
+              next,
+              uniqueName(library.combats.map((entry) => entry.name), next.name),
+            );
+            update((lib) => saveCombat(saveEncounter(lib, next), combat));
+            openCombat(combat.id, 'edit');
+          }}
+        >
+          Begin Combat
         </button>
       </WorkspaceHeader>
       <aside className="budget">

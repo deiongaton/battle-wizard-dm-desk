@@ -190,6 +190,8 @@ export interface Combat {
   name: string;
   encounterId: string | null;
   round: number;
+  /** False until Begin is pressed. Previous from the first turn of round 1 returns here. */
+  started: boolean;
   order: string[];
   activeId: string | null;
   viewId: string | null;
@@ -200,12 +202,25 @@ export interface Combat {
   updatedAt: string;
 }
 
+export interface DmPanel {
+  id: string;
+  title: string;
+  body: string;
+  builtin: boolean;
+  hidden: boolean;
+}
+
+export interface DmScreen {
+  panels: DmPanel[];
+}
+
 export interface LibraryFile {
   version: 1;
   statBlocks: StatBlock[];
   encounters: Encounter[];
   pcs: PlayerCharacter[];
   combats: Combat[];
+  dmScreen?: DmScreen;
 }
 
 export interface SessionFile {

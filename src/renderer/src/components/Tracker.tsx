@@ -3,6 +3,7 @@ import {
   addCreaturesToCombat,
   addPcToCombat,
   advanceTurn,
+  combatInProgress,
   createEmptyCombat,
   createPc,
   removeCombatant,
@@ -13,6 +14,7 @@ import {
 import { abilityMod, formatAdjusted, formatCombatTime, rollInitiative } from '../../../shared/rules';
 import type { Combat } from '../../../shared/types';
 import { useLibrary } from '../store';
+import { CheatSheet } from './CheatSheet';
 import { PcCard } from './PcCard';
 import { StatBlockView } from './StatBlockView';
 import { DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
@@ -45,6 +47,7 @@ export function Tracker({ id }: { id?: string }) {
     update((lib) => saveCombat(lib, next));
     openCombat(next.id, 'edit');
   };
+  const begun = combatInProgress(combat);
   const viewingId = combat.viewId && combat.order.includes(combat.viewId) ? combat.viewId : combat.activeId;
   const activeName = combatantName(combat, combat.activeId);
   const viewingOther = Boolean(combat.viewId && combat.activeId && combat.viewId !== combat.activeId);
@@ -93,29 +96,33 @@ export function Tracker({ id }: { id?: string }) {
           <div className="clock">
             <label>
               <span>Round</span>
-              <input
-                aria-label="Round"
-                type="number"
-                min={1}
-                value={combat.round}
-                onChange={(event) => {
-                  if (Number.isFinite(event.target.valueAsNumber)) {
-                    commit({ ...combat, round: Math.max(1, Math.trunc(event.target.valueAsNumber)) });
-                  }
-                }}
-              />
+              {begun ? (
+                <input
+                  aria-label="Round"
+                  type="number"
+                  min={1}
+                  value={combat.round}
+                  onChange={(event) => {
+                    if (Number.isFinite(event.target.valueAsNumber)) {
+                      commit({ ...combat, round: Math.max(1, Math.trunc(event.target.valueAsNumber)) });
+                    }
+                  }}
+                />
+              ) : (
+                <strong aria-label="Round">—</strong>
+              )}
             </label>
             <div>
               <span>Elapsed</span>
-              <strong data-testid="combat-time">{formatCombatTime(combat.round)}</strong>
+              <strong data-testid="combat-time">{begun ? formatCombatTime(combat.round) : '0 sec'}</strong>
             </div>
           </div>
           <div className="turn-buttons">
-            <button type="button" className="btn leather" onClick={() => commit(advanceTurn(combat, -1))} disabled={combat.order.length === 0}>
+            <button type="button" className="btn leather" onClick={() => commit(advanceTurn(combat, -1))} disabled={!begun || combat.order.length === 0}>
               Previous
             </button>
-            <button type="button" className="btn brass" onClick={() => commit(advanceTurn(combat, 1))} disabled={combat.order.length === 0}>
-              Next
+            <button type="button" className="btn brass" data-testid="turn-advance" onClick={() => commit(advanceTurn(combat, 1))} disabled={combat.order.length === 0}>
+              {begun ? 'Next' : 'Begin'}
             </button>
           </div>
           <p className="hint">Sort uses initiative, then Dexterity score. Ties still fall back to name.</p>
@@ -263,7 +270,9 @@ export function Tracker({ id }: { id?: string }) {
         </aside>
         <section className="tracker-stage">
           <div className={viewingOther ? 'banner other' : 'banner'}>
-            {combat.activeId ? (
+            {!begun ? (
+              <p>Set initiative if you need it, then press Begin.</p>
+            ) : combat.activeId ? (
               viewingOther ? (
                 <>
                   <p>
@@ -315,6 +324,7 @@ export function Tracker({ id }: { id?: string }) {
             </button>
           ) : null}
         </section>
+        <CheatSheet screen={library.dmScreen} />
       </div>
     </div>
   );
