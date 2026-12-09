@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { mergeLibrary, normalizeLibrary, numberedCopyName, parseCreatureFile, saveStat, uid } from '../../../shared/model';
+import { saveJsonFile } from '../persistence';
 import type { LibraryFile, StatBlock } from '../../../shared/types';
 import { useLibrary } from '../store';
 import { Modal } from './Modal';
@@ -46,13 +47,8 @@ export function Shell({ children }: { children: ReactNode }) {
       setToast(`Backup saved to ${result.path}`);
       return;
     }
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'battle-wizard-dm-desk-library.json';
-    link.click();
-    URL.revokeObjectURL(url);
+    const result = await saveJsonFile(data, 'battle-wizard-dm-desk-library.json');
+    if (result === 'canceled') return;
     setToast('Backup downloaded.');
   };
 
@@ -75,13 +71,8 @@ export function Shell({ children }: { children: ReactNode }) {
       setToast(`Saved to ${result.path}`);
       return;
     }
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = defaultPath;
-    link.click();
-    URL.revokeObjectURL(url);
+    const result = await saveJsonFile(data, defaultPath);
+    if (result === 'canceled') return;
     setToast('File downloaded.');
   };
 

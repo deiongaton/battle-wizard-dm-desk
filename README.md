@@ -2,7 +2,15 @@
 
 Battle Wizard DM Desk is a Windows desktop desk for Dungeons & Dragons 5th edition. It keeps your creatures, encounters, characters, and fights in one library, runs combat from those encounters, and opens a full-screen DM screen of reference panels.
 
-The library you see in the program is the save system. A JSON export is a backup, not the only copy.
+The library you see in the program is the save system. A JSON export is a backup, not the only copy. The same JSON files move between the Windows app and the Chromebook web app.
+
+## Chromebook and Chrome
+
+The web app runs in Chrome with nothing to install first: [Battle Wizard DM Desk on GitHub Pages](https://deiongaton.github.io/battle-wizard-dm-desk/).
+
+On a Chromebook, open that link in Chrome and use the install icon in the address bar (**Install Battle Wizard DM Desk**). It then opens in its own window, like an app. After the first visit it keeps working offline. The library and the last screen are saved in the browser with IndexedDB. **Import Library**, **Export Library**, **Import Creature**, and **Export Creature** use the same JSON as the Windows app, so a library can move from one to the other with those buttons.
+
+The Windows installer on the [releases page](https://github.com/deiongaton/battle-wizard-dm-desk/releases) is still the desktop app. It keeps saving `library.json` in the Battle Wizard DM Desk app-data folder.
 
 ## Features
 

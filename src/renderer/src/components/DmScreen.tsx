@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { defaultDmScreen, defaultPanel, SRD_CREDIT } from '../../../shared/srd';
 import type { DmPanel, DmScreen as DmScreenData } from '../../../shared/types';
 import { useLibrary } from '../store';
@@ -17,6 +17,22 @@ export function DmScreenPage() {
   const [draftTitle, setDraftTitle] = useState('House rule');
   const [draftBody, setDraftBody] = useState('- Write a reminder here.');
   const [confirm, setConfirm] = useState<null | { title: string; body: string; run: () => void }>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === screenRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFullscreen = () => {
+    const node = screenRef.current;
+    if (!node) return;
+    if (document.fullscreenElement === node) {
+      void document.exitFullscreen();
+      return;
+    }
+    void node.requestFullscreen().catch(() => undefined);
+  };
 
   const save = (next: DmScreenData) => {
     update((lib) => ({ ...lib, dmScreen: next }));
@@ -34,10 +50,13 @@ export function DmScreenPage() {
   };
 
   return (
-    <div className="dm-screen" data-testid="dm-screen">
+    <div className="dm-screen" data-testid="dm-screen" ref={screenRef}>
       <div className="workspace-head">
         <button type="button" className="btn leather" onClick={() => goLibrary()}>
           Back to Main Menu
+        </button>
+        <button type="button" className="btn leather" data-testid="dm-fullscreen" onClick={toggleFullscreen}>
+          {fullscreen ? 'Exit full screen' : 'Full screen'}
         </button>
         <div className="workspace-title">
           <p className="kicker">Reference</p>

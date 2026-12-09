@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { emptyLibrary, normalizeLibrary } from '../../shared/model';
 import { seedLibrary } from '../../shared/seed';
 import type { LibraryFile, SessionFile } from '../../shared/types';
+import { loadStoredLibrary, loadStoredSession, saveStoredLibrary, saveStoredNow, saveStoredSession, storageLocation } from './persistence';
 
 export type Section = 'statBlocks' | 'encounters' | 'pcs' | 'combats';
 export type RecordKind = 'stat' | 'encounter' | 'pc' | 'combat';
@@ -66,19 +67,13 @@ function sessionFrom(view: View, section: Section): SessionFile {
 }
 
 async function readLibrary(): Promise<LibraryFile | null> {
-  if (window.mythwright) {
-    const data = await window.mythwright.loadLibrary();
-    return data ? normalizeLibrary(data) : null;
-  }
-  const raw = localStorage.getItem('mythwright.library');
-  return raw ? normalizeLibrary(JSON.parse(raw) as unknown) : null;
+  const data = await loadStoredLibrary();
+  return data ? normalizeLibrary(data) : null;
 }
 
 async function readSession(): Promise<SessionFile | null> {
   try {
-    const data = window.mythwright
-      ? await window.mythwright.loadSession()
-      : JSON.parse(localStorage.getItem('mythwright.session') ?? 'null');
+    const data = await loadStoredSession();
     if (!data || typeof data !== 'object') return null;
     return data as SessionFile;
   } catch {
@@ -87,20 +82,11 @@ async function readSession(): Promise<SessionFile | null> {
 }
 
 async function writeLibrary(library: LibraryFile): Promise<void> {
-  if (window.mythwright) {
-    const result = await window.mythwright.saveLibrary(library);
-    if (!result.ok) throw new Error(result.error ?? 'Save failed.');
-    return;
-  }
-  localStorage.setItem('mythwright.library', JSON.stringify(library));
+  await saveStoredLibrary(library);
 }
 
 async function writeSession(session: SessionFile): Promise<void> {
-  if (window.mythwright) {
-    await window.mythwright.saveSession(session);
-    return;
-  }
-  localStorage.setItem('mythwright.session', JSON.stringify(session));
+  await saveStoredSession(session);
 }
 
 function titleFor(view: View, library: LibraryFile): string {
@@ -139,7 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const [disk, session, dataPath] = await Promise.all([
           readLibrary(),
           readSession(),
-          window.mythwright ? window.mythwright.userDataPath() : Promise.resolve(''),
+          storageLocation(),
         ]);
         const next = disk ?? seedLibrary();
         if (cancel) return;
@@ -218,13 +204,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const flush = () => {
       if (!bootedRef.current) return;
       const session = sessionFrom(viewRef.current, sectionRef.current);
-      if (window.mythwright) {
-        window.mythwright.saveLibrarySync(libraryRef.current);
-        window.mythwright.saveSessionSync(session);
-        return;
-      }
-      localStorage.setItem('mythwright.library', JSON.stringify(libraryRef.current));
-      localStorage.setItem('mythwright.session', JSON.stringify(session));
+      saveStoredNow(libraryRef.current, session);
     };
     window.addEventListener('beforeunload', flush);
     return () => window.removeEventListener('beforeunload', flush);
