@@ -1,6 +1,6 @@
 appId: com.battlewizard.desktop
-productName: Battle Wizard
-copyright: Copyright © 2026
+productName: Battle Wizard DM Desk
+copyright: Copyright © 2026 Deion
 directories:
   output: release
   buildResources: build
@@ -13,7 +13,7 @@ extraResources:
 asar: true
 win:
   icon: build/icon.png
-  executableName: Battle Wizard
+  executableName: Battle Wizard DM Desk
   target:
     - target: nsis
       arch:
@@ -26,10 +26,10 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   differentialPackage: false
-  shortcutName: Battle Wizard
-  artifactName: Battle-Wizard-Setup-${version}.${ext}
+  shortcutName: Battle Wizard DM Desk
+  artifactName: Battle-Wizard-DM-Desk-Setup-${version}.${ext}
 portable:
-  artifactName: Battle-Wizard-Portable-${version}.${ext}
+  artifactName: Battle-Wizard-DM-Desk-Portable-${version}.${ext}
 linux:
   icon: build/icon.png
   target:
@@ -37,7 +37,7 @@ linux:
       arch:
         - x64
   category: Game
-  artifactName: Battle-Wizard-${version}-linux.${ext}
+  artifactName: Battle-Wizard-DM-Desk-${version}-linux.${ext}
 mac:
   icon: build/icon.png
   category: public.app-category.role-playing-games
@@ -45,5 +45,5 @@ mac:
     - target: zip
       arch:
         - x64
-  artifactName: Battle-Wizard-${version}-mac-${arch}.${ext}
+  artifactName: Battle-Wizard-DM-Desk-${version}-mac-${arch}.${ext}
   identity: null

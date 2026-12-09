@@ -2,8 +2,11 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { APP_DIR, migrateLegacyAppData } from '../shared/migrate';
+import { SRD_CREDIT } from '../shared/srd';
 
-app.setName('Battle Wizard');
+const PRODUCT_NAME = 'Battle Wizard DM Desk';
+
+app.setName(PRODUCT_NAME);
 app.setAppUserModelId('com.battlewizard.desktop');
 
 if (process.env.BATTLE_WIZARD_USER_DATA) {
@@ -75,7 +78,7 @@ function createWindow(): void {
     height: process.env.BATTLE_WIZARD_SHOTS ? 1040 : 920,
     minWidth: 960,
     minHeight: 640,
-    title: 'Battle Wizard',
+    title: PRODUCT_NAME,
     backgroundColor: '#140d0a',
     icon,
     show: false,
@@ -128,6 +131,9 @@ function scheduleShots(win: BrowserWindow): void {
         await win.webContents.executeJavaScript(`document.querySelector('[data-testid="library-stats"] .entry')?.click()`);
         await waitFor(`document.querySelector('[data-testid="library-stats"] .entry.selected')`);
         await shot('library.png');
+        await win.webContents.executeJavaScript(`location.hash = '#/stat/seed-mage'`);
+        await waitFor(`document.querySelector('[data-testid="stat-view"]')`);
+        await shot('stat-block.png');
         await win.webContents.executeJavaScript(`location.hash = '#/encounter/seed-enc-ambush'`);
         await waitFor(`document.querySelector('[data-testid="begin-combat"]')`);
         await shot('encounter-begin.png');
@@ -200,6 +206,17 @@ function buildMenu(window: BrowserWindow): void {
             void shell.openPath(app.getPath('userData'));
           },
         },
+        {
+          label: 'About Battle Wizard DM Desk',
+          click: () => {
+            void dialog.showMessageBox(window, {
+              type: 'info',
+              title: 'About Battle Wizard DM Desk',
+              message: PRODUCT_NAME,
+              detail: `Version ${app.getVersion()}\n\nA D&D 5e stat block library, encounter builder, combat tracker, and DM screen for Windows.\n\n${SRD_CREDIT}\n\nCode © 2026 Deion. Released under the MIT License.`,
+            });
+          },
+        },
       ],
     },
   ];
@@ -251,8 +268,8 @@ function focusedWindow(): BrowserWindow | null {
 ipcMain.handle('library:export', async (_event, data: unknown) => {
   assertLibrary(data);
   const options: Electron.SaveDialogOptions = {
-    title: 'Export Battle Wizard library',
-    defaultPath: 'battle-wizard-library.json',
+    title: 'Export Battle Wizard DM Desk library',
+    defaultPath: 'battle-wizard-dm-desk-library.json',
     filters: [{ name: 'JSON', extensions: ['json'] }],
   };
   const parent = focusedWindow();
@@ -295,7 +312,7 @@ ipcMain.handle('json:import', async (_event, title: unknown) => {
 
 ipcMain.handle('library:import', async () => {
   const options: Electron.OpenDialogOptions = {
-    title: 'Import Battle Wizard library',
+    title: 'Import Battle Wizard DM Desk library',
     filters: [{ name: 'JSON', extensions: ['json'] }],
     properties: ['openFile'],
   };

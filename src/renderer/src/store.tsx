@@ -113,7 +113,7 @@ function titleFor(view: View, library: LibraryFile): string {
     if (view.name === 'pc') return library.pcs.find((entry) => entry.id === view.id)?.name;
     return library.combats.find((entry) => entry.id === view.id)?.name;
   })();
-  return `${name || 'Battle Wizard'} — Battle Wizard`;
+  return `${name || 'Battle Wizard DM Desk'} — Battle Wizard DM Desk`;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {

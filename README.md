@@ -1,60 +1,90 @@
-# Battle Wizard
+# Battle Wizard DM Desk
 
-A desktop desk for Dungeons & Dragons 5th edition. Create Monster Manual–style stat blocks, keep a library of characters and encounters, and run combat with per-creature hit points, limited uses, and spell slots.
+Battle Wizard DM Desk is a Windows desktop desk for Dungeons & Dragons 5th edition. It keeps your creatures, encounters, characters, and fights in one library, runs combat from those encounters, and opens a full-screen DM screen of reference panels.
 
-Battle Wizard is an Electron app. The library you see in the program is the save system. A JSON export is only a backup.
+The library you see in the program is the save system. A JSON export is a backup, not the only copy.
 
-## Download
+## Features
 
-Windows builds are in the `release` folder of this repository:
+- Monster Manual–style stat blocks, with current hit points, ability scores, usage pips, and effects kept per creature in a fight
+- A searchable library of stat blocks, encounters, characters, and combats, with view, edit, rename, and delete
+- Duplicate for creatures. Encounters, characters, and combats are not duplicated from the library
+- Import and export the whole library, or one creature at a time
+- Encounter builder with XP and difficulty from the characters’ levels
+- Combat tracker that waits on **Begin**, then advances with **Next** and **Previous**. Going back before the first turn returns to Begin
+- Cheat Sheet beside the stat block, and a full-screen **DM Screen** you can reorder, hide, edit, and extend with your own panels
+- DM Screen customizations are saved in the library and included in library export and import. The Cheat Sheet shows the same panels, order, and hidden state
 
-- `release/Battle-Wizard-Setup-1.2.0.exe` — installer
-- `release/Battle-Wizard-Portable-1.2.0.exe` — portable executable, no install step
+## Screenshots
 
-The build is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**.
+![Library](docs/screenshots/library.png)
 
-`npm run dist:linux` produces `release/Battle-Wizard-1.0.0-linux.AppImage`. That file is over this git host's 100 MB file limit, so it is not stored in the repository. A macOS package was not produced from this Linux build machine. If a library was saved by the earlier Mythwright name, the first launch copies `library.json` and `session.json` into the Battle Wizard folder.
+![Stat block](docs/screenshots/stat-block.png)
 
-## Run from source
+![Encounter](docs/screenshots/encounter.png)
+
+![Combat tracker and cheat sheet](docs/screenshots/tracker.png)
+
+![DM Screen](docs/screenshots/dm-screen.png)
+
+![DM Screen with a custom panel](docs/screenshots/dm-screen-custom.png)
+
+## Download and install
+
+Windows builds are attached to [GitHub Releases](https://github.com/deiongaton/battle-wizard-dm-desk/releases), not stored in this repository.
+
+- `Battle-Wizard-DM-Desk-Setup-1.2.1.exe` — installer. You can choose the install folder. It adds a Start menu shortcut named Battle Wizard DM Desk.
+- `Battle-Wizard-DM-Desk-Portable-1.2.1.exe` — one file you can run without installing.
+
+The build is unsigned. Windows SmartScreen may say it prevented an unrecognized app from starting. Choose **More info**, then **Run anyway**.
+
+A macOS package and a Linux AppImage are not part of this release. You can still run the app from source on those systems.
+
+### Your library stays put
+
+The first launch of this version looks for a library saved by an older name and copies it. It does not delete the old files.
+
+| If this folder already has your library | It is copied into |
+| --- | --- |
+| `%APPDATA%\Battle Wizard` | `%APPDATA%\Battle Wizard DM Desk` |
+| `%APPDATA%\Mythwright` | `%APPDATA%\Battle Wizard DM Desk` |
+
+A file that is already in `Battle Wizard DM Desk` is left alone. When both older folders exist, the Battle Wizard copy is the one that is used.
+
+| System | Library file |
+| --- | --- |
+| Windows | `%APPDATA%\Battle Wizard DM Desk\library.json` |
+| macOS | `~/Library/Application Support/Battle Wizard DM Desk/library.json` |
+| Linux | `~/.config/Battle Wizard DM Desk/library.json` |
+
+The app always opens on the library. Resume a fight from the Combats section. **Import Library** and **Export Library** are on that screen and in the File menu. **Import Creature** and **Export Creature** sit beside New on stat blocks.
+
+## Build from source
 
 Requirements: Node.js 22+.
 
 ```bash
 npm install
+npm test
 npm run dev
 ```
 
-Checks:
+`npm run dev` opens the Electron app. `npm run typecheck` and `npm run build` check and compile it.
+
+Windows installer and portable exe:
 
 ```bash
-npm test
-npm run typecheck
-npm run build
+npm run dist:win
 ```
 
-## Package
+The files are written to `release/`, which is gitignored. Packaging the Windows installer from Linux needs Wine. `npm run dist:linux` builds an AppImage, and `npm run dist:mac` builds a zip when run on macOS.
 
-```bash
-npm run dist:win     # Windows installer and portable exe
-npm run dist:linux   # AppImage
-```
+## Rules text
 
-Windows packaging from Linux uses Wine for the installer.
+Panel text on the DM Screen and Cheat Sheet is paraphrased from the System Reference Document 5.1 by Wizards of the Coast, available under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). It is not the full official rules text. See [LICENSE-SRD](LICENSE-SRD).
 
-## Where your library is stored
+The first launch seeds a goblin and a mage so the tracker is usable immediately. The goblin and the mage’s prepared spells follow that SRD. The mage’s innate list, Contingency, and Arcane Pulse are sample entries so the usage boxes are visible.
 
-The in-app Library (stat blocks, encounters, characters, and combats) is written to a file in the OS app-data folder. It survives restarts and app updates.
+## License
 
-| System | Folder |
-| --- | --- |
-| Windows | `%APPDATA%\Battle Wizard\library.json` |
-| macOS | `~/Library/Application Support/Battle Wizard/library.json` |
-| Linux | `~/.config/Battle Wizard/library.json` |
-
-A combat in progress is one of the saved combats. The app always opens on the library; resume a fight from the Combats section. **Import Library** and **Export Library** are on that screen and in the File menu. **Import Creature** and **Export Creature** sit beside New on stat blocks. The DM Screen is stored in the same library file, so a library export includes it. Import can replace the library or merge by id.
-
-## What’s included
-
-The first launch seeds a goblin, a mage (spell slots, innate castings, a 1/day trait, and a recharge action), two characters, two encounters, and a sample combat so the tracker is usable immediately. The goblin and the mage’s prepared spells follow the 5e Systems Reference Document. The mage’s innate list, Contingency, and Arcane Pulse are sample entries so the usage boxes are visible.
-
-Screenshots of the running app are in `docs/screenshots`.
+The application code is [MIT](LICENSE), copyright Deion. The SRD attribution above is separate from that license.

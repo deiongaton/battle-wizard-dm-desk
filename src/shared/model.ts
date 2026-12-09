@@ -873,10 +873,10 @@ function normalizeCombat(raw: unknown): Combat | null {
 
 export function normalizeLibrary(raw: unknown): LibraryFile {
   const record = asRecord(raw);
-  if (!record) throw new Error('That file is not a Battle Wizard library.');
+  if (!record) throw new Error('That file is not a Battle Wizard DM Desk library.');
   for (const key of ['statBlocks', 'encounters', 'pcs', 'combats'] as const) {
     if (!Array.isArray(record[key])) {
-      throw new Error('That file is missing the library lists. Export a backup from Battle Wizard and try again.');
+      throw new Error('That file is missing the library lists. Export a backup from Battle Wizard DM Desk and try again.');
     }
   }
   return {
@@ -899,7 +899,7 @@ export function numberedCopyName(existing: string[], name: string): string {
 
 export function parseCreatureFile(raw: unknown): StatBlock {
   const record = asRecord(raw);
-  if (!record) throw new Error('That file is not a creature. Export one from Battle Wizard and try again.');
+  if (!record) throw new Error('That file is not a creature. Export one from Battle Wizard DM Desk and try again.');
   if (Array.isArray(record.statBlocks) || Array.isArray(record.encounters) || Array.isArray(record.combats)) {
     throw new Error('That file is a whole library. Use Import Library instead.');
   }

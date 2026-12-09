@@ -63,7 +63,7 @@ button { cursor: pointer; }
 .brand strong {
   display: block;
   font-family: "Cinzel Decorative", Cinzel, serif;
-  font-size: 1.55rem;
+  font-size: 1.15rem;
   letter-spacing: 0.04em;
   color: var(--brass-2);
   text-shadow: 0 2px 0 #3a220f;

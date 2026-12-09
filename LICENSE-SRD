@@ -1,0 +1,18 @@
+System Reference Document 5.1 attribution
+=========================================
+
+Battle Wizard DM Desk includes paraphrased rules text from the System
+Reference Document 5.1 ("SRD 5.1"). That text appears in the DM Screen, the
+combat tracker Cheat Sheet, and the source file src/shared/srd.ts.
+
+The SRD 5.1 is published by Wizards of the Coast and is available under the
+Creative Commons Attribution 4.0 International License (CC-BY-4.0):
+
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+The paraphrased text in this project is not the full official rules text, and
+it is not a substitute for the books you use at the table. This attribution
+does not change the MIT License that covers the application code. See LICENSE
+for the code and NOTICE for a short summary of both licenses.
+
+SRD 5.1 © Wizards of the Coast LLC. Used under CC-BY-4.0.
