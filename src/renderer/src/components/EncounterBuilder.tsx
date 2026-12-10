@@ -3,12 +3,15 @@ import {
   createCombatFromEncounter,
   createEncounter,
   createPc,
+  creatureCatalog,
   encounterCreatureLabels,
+  resolveStat,
   saveCombat,
   saveEncounter,
   savePc,
   uniqueName,
 } from '../../../shared/model';
+import { isOfficialId } from '../../../shared/official';
 import { encounterBudget, formatXp } from '../../../shared/rules';
 import type { Encounter } from '../../../shared/types';
 import { useLibrary } from '../store';
@@ -39,10 +42,11 @@ export function EncounterBuilder({ id }: { id?: string }) {
     update((lib) => saveEncounter(lib, next));
     openEncounter(next.id, 'view');
   };
-  const budget = encounterBudget(encounter, library.statBlocks, library.pcs);
-  const labels = encounterCreatureLabels(encounter, library.statBlocks);
-  const matches = library.statBlocks.filter((stat) => stat.name.toLowerCase().includes(creatureQuery.trim().toLowerCase()));
-  const selected = library.statBlocks.find((stat) => stat.id === pickedStat) ?? matches[0];
+  const catalog = creatureCatalog(library.statBlocks);
+  const budget = encounterBudget(encounter, catalog, library.pcs);
+  const labels = encounterCreatureLabels(encounter, catalog);
+  const matches = catalog.filter((stat) => stat.name.toLowerCase().includes(creatureQuery.trim().toLowerCase()));
+  const selected = catalog.find((stat) => stat.id === pickedStat) ?? matches[0];
 
   const addCreature = () => {
     if (!selected) return;
@@ -129,7 +133,8 @@ export function EncounterBuilder({ id }: { id?: string }) {
               <select aria-label="Creature to add" value={selected?.id ?? ''} onChange={(event) => setPickedStat(event.target.value)}>
                 {matches.map((stat) => (
                   <option key={stat.id} value={stat.id}>
-                    {stat.name} (CR {stat.cr})
+                    {stat.name}
+                    {isOfficialId(stat.id) && !library.statBlocks.some((entry) => entry.id === stat.id) ? ' · SRD' : ''} (CR {stat.cr})
                   </option>
                 ))}
               </select>
@@ -150,7 +155,7 @@ export function EncounterBuilder({ id }: { id?: string }) {
             {encounter.creatures.length === 0 ? <p className="empty">No creatures yet.</p> : null}
             <ul className="roster">
               {encounter.creatures.map((row) => {
-                const stat = library.statBlocks.find((entry) => entry.id === row.statBlockId);
+                const stat = resolveStat(library.statBlocks, row.statBlockId);
                 const plan = labels.find((entry) => entry.rowId === row.id);
                 return (
                   <li key={row.id}>

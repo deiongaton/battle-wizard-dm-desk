@@ -245,6 +245,20 @@ button { cursor: pointer; }
 .library-section { min-height: 0; display: flex; flex-direction: column; padding: 0.75rem 0.8rem 0.6rem; }
 .library-section header, .workspace-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .library-section h3 { margin: 0; font-family: Cinzel, serif; color: var(--brass-2); font-size: 1.15rem; }
+.stat-tabs { display: flex; gap: 0.35rem; }
+.stat-tabs button {
+  background: #140d0a;
+  border: 1px solid rgba(228, 188, 106, 0.28);
+  border-radius: 999px;
+  color: var(--cream-dim);
+  padding: 0.2rem 0.7rem;
+  font-family: Cinzel, serif;
+}
+.stat-tabs button.on { color: var(--brass-2); border-color: var(--brass-2); }
+.creature-portrait { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 6px; margin: 0.35rem 0 0.55rem; border: 1px solid rgba(228, 188, 106, 0.35); }
+.image-field { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-bottom: 0.7rem; }
+.image-field .creature-portrait { width: 160px; height: 120px; margin: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .filters { display: flex; gap: 0.4rem; margin: 0.55rem 0; }
 input::placeholder, textarea::placeholder { color: rgba(203, 184, 154, 0.55); }
 .save-auto { color: var(--cream-dim); font-size: 0.78rem; }

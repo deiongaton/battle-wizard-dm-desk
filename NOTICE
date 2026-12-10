@@ -6,3 +6,9 @@ The application code is licensed under the MIT License. See the LICENSE file.
 Rules text on the DM Screen and Cheat Sheet is paraphrased from the System
 Reference Document 5.1 by Wizards of the Coast, available under CC-BY-4.0.
 See LICENSE-SRD. That text is not the full official rules text.
+
+The built-in WotC creature list is converted from the SRD 5.1 monsters in the
+5e-bits/5e-database project (https://github.com/5e-bits/5e-database), whose
+dataset code is MIT and whose creature text is SRD 5.1 under CC-BY-4.0. Those
+creatures are bundled with the app. They are not written into a user's library
+file.

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { emptyLibrary, normalizeLibrary } from '../../shared/model';
+import { emptyLibrary, normalizeLibrary, resolveStat } from '../../shared/model';
 import { seedLibrary } from '../../shared/seed';
 import type { LibraryFile, SessionFile } from '../../shared/types';
 import { loadStoredLibrary, loadStoredSession, saveStoredLibrary, saveStoredNow, saveStoredSession, storageLocation } from './persistence';
@@ -94,7 +94,7 @@ function titleFor(view: View, library: LibraryFile): string {
     if (view.name === 'new') return 'New';
     if (view.name === 'dm-screen') return 'DM Screen';
     if (view.name === 'library') return 'Library';
-    if (view.name === 'stat') return library.statBlocks.find((entry) => entry.id === view.id)?.name;
+    if (view.name === 'stat') return resolveStat(library.statBlocks, view.id)?.name;
     if (view.name === 'encounter') return library.encounters.find((entry) => entry.id === view.id)?.name;
     if (view.name === 'pc') return library.pcs.find((entry) => entry.id === view.id)?.name;
     return library.combats.find((entry) => entry.id === view.id)?.name;

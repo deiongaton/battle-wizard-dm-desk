@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { duplicateStatBlock, saveCombat, saveEncounter, savePc, saveStat } from '../../../shared/model';
+import { copyOfficialStat, creatureCatalog, duplicateStatBlock, saveCombat, saveEncounter, savePc, saveStat } from '../../../shared/model';
+import { officialMonsters } from '../../../shared/official';
 import { formatXp, parseCr, statXp } from '../../../shared/rules';
 import type { Combat, Encounter, PlayerCharacter, StatBlock } from '../../../shared/types';
 import { useLibrary, type Section } from '../store';
@@ -105,7 +106,7 @@ export function LibraryView() {
         />
         <EncounterSection
           encounters={library.encounters}
-          stats={library.statBlocks}
+          stats={creatureCatalog(library.statBlocks)}
           pcs={library.pcs}
           onView={(encounter) => store.openEncounter(encounter.id, 'view')}
           onEdit={(encounter) => store.openEncounter(encounter.id, 'edit')}
@@ -197,26 +198,45 @@ function StatSection({
   onDelete: (stat: StatBlock) => void;
 }) {
   const io = useIo();
+  const store = useLibrary();
+  const [tab, setTab] = useState<'custom' | 'wotc'>('custom');
   const [query, setQuery] = useState('');
   const [band, setBand] = useState<CrBand>('all');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [sort, setSort] = useState<'name' | 'cr'>('name');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = stats.find((stat) => stat.id === selectedId) ?? null;
+  const source = tab === 'custom' ? stats : officialMonsters;
+  const types = useMemo(() => [...new Set(source.map((stat) => stat.type))].sort((a, b) => a.localeCompare(b)), [source]);
+  const selected = source.find((stat) => stat.id === selectedId) ?? null;
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return stats
+    return source
       .filter((stat) => {
         if (band !== 'all' && crBand(stat.cr) !== band) return false;
+        if (typeFilter !== 'all' && stat.type !== typeFilter) return false;
         if (!q) return true;
         return `${stat.name} ${stat.size} ${stat.type} ${stat.alignment} ${stat.cr}`.toLowerCase().includes(q);
       })
       .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : (parseCr(a.cr) ?? 0) - (parseCr(b.cr) ?? 0)));
-  }, [stats, query, band, sort]);
+  }, [source, query, band, typeFilter, sort]);
+  const duplicateOfficial = (stat: StatBlock) => {
+    const copy = copyOfficialStat(stat);
+    store.update((lib) => saveStat(lib, copy));
+    store.openStat(copy.id, 'edit');
+  };
 
   return (
     <section className="library-section" data-testid="library-stats">
       <header>
         <h3>Stat blocks</h3>
+        <div className="stat-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'custom'} className={tab === 'custom' ? 'on' : ''} data-testid="tab-custom" onClick={() => { setTab('custom'); setSelectedId(null); setTypeFilter('all'); }}>
+            Custom
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'wotc'} className={tab === 'wotc' ? 'on' : ''} data-testid="tab-wotc" onClick={() => { setTab('wotc'); setSelectedId(null); setTypeFilter('all'); }}>
+            WotC
+          </button>
+        </div>
         <div className="section-actions">
           <button type="button" className="btn leather small" onClick={() => void io.importCreature()}>
             Import Creature
@@ -239,11 +259,20 @@ function StatSection({
           <option value="11-16">CR 11–16</option>
           <option value="17+">CR 17+</option>
         </select>
+        <select aria-label="Filter by type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+          <option value="all">All types</option>
+          {types.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
         <select aria-label="Sort stat blocks" value={sort} onChange={(event) => setSort(event.target.value as 'name' | 'cr')}>
           <option value="name">Name</option>
           <option value="cr">Challenge</option>
         </select>
       </div>
+      <p className="hint">{visible.length} shown{tab === 'wotc' ? ` of ${officialMonsters.length} SRD creatures` : ''}.</p>
       <div className="entry-list">
         {visible.length === 0 ? <p className="empty">No stat blocks match.</p> : null}
         {visible.map((stat) => (
@@ -256,10 +285,10 @@ function StatSection({
             </div>
             <Actions
               onView={() => onView(stat)}
-              onEdit={() => onEdit(stat)}
-              onRename={() => onRename(stat)}
-              onDuplicate={() => onDuplicate(stat)}
-              onDelete={() => onDelete(stat)}
+              onEdit={tab === 'custom' ? () => onEdit(stat) : undefined}
+              onRename={tab === 'custom' ? () => onRename(stat) : undefined}
+              onDuplicate={() => (tab === 'wotc' ? duplicateOfficial(stat) : onDuplicate(stat))}
+              onDelete={tab === 'custom' ? () => onDelete(stat) : undefined}
             />
           </article>
         ))}
@@ -451,10 +480,10 @@ function Actions({
   editLabel = 'Edit',
 }: {
   onView: () => void;
-  onEdit: () => void;
-  onRename: () => void;
+  onEdit?: () => void;
+  onRename?: () => void;
   onDuplicate?: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   viewLabel?: string;
   editLabel?: string;
 }) {
@@ -463,20 +492,26 @@ function Actions({
       <button type="button" className="btn brass small" onClick={onView}>
         {viewLabel}
       </button>
-      <button type="button" className="btn leather small" onClick={onEdit}>
-        {editLabel}
-      </button>
-      <button type="button" className="btn leather small" onClick={onRename}>
-        Rename
-      </button>
+      {onEdit ? (
+        <button type="button" className="btn leather small" onClick={onEdit}>
+          {editLabel}
+        </button>
+      ) : null}
+      {onRename ? (
+        <button type="button" className="btn leather small" onClick={onRename}>
+          Rename
+        </button>
+      ) : null}
       {onDuplicate ? (
         <button type="button" className="btn leather small" onClick={onDuplicate}>
           Duplicate
         </button>
       ) : null}
-      <button type="button" className="btn danger small" onClick={onDelete}>
-        Delete
-      </button>
+      {onDelete ? (
+        <button type="button" className="btn danger small" onClick={onDelete}>
+          Delete
+        </button>
+      ) : null}
     </div>
   );
 }

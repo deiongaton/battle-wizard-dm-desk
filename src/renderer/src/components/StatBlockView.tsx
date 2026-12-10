@@ -69,6 +69,7 @@ export function StatBlockView({
         <GoldBar />
         <div className="stat-inner">
           {down ? <div className="down-stamp">Down</div> : null}
+          {stat.image ? <img className="creature-portrait" src={stat.image} alt="" data-testid="creature-portrait" /> : null}
           <h2 className="creature-name">{stat.name || 'Unnamed creature'}</h2>
           <p className="creature-meta">
             {stat.size} {stat.type || 'creature'}, {stat.alignment || 'unaligned'}

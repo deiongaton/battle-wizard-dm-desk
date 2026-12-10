@@ -1,20 +1,38 @@
-import { createCombatFromEncounter, encounterCreatureLabels, saveCombat, saveEncounter, uniqueName } from '../../../shared/model';
+import { catalogOnly, copyOfficialStat, createCombatFromEncounter, creatureCatalog, encounterCreatureLabels, resolveStat, saveCombat, saveEncounter, saveStat, uniqueName } from '../../../shared/model';
 import { abilityMod, encounterBudget, formatMod, formatXp } from '../../../shared/rules';
 import { useLibrary } from '../store';
+import { useIo } from './Shell';
 import { StatBlockView } from './StatBlockView';
 import { Missing, WorkspaceHeader } from './ui';
 
 export function StatView({ id }: { id: string }) {
-  const { library, goLibrary, openStat } = useLibrary();
-  const stat = library.statBlocks.find((entry) => entry.id === id);
+  const { library, update, goLibrary, openStat } = useLibrary();
+  const io = useIo();
+  const stat = resolveStat(library.statBlocks, id);
   if (!stat) return <Missing label="stat block" onBack={() => goLibrary('statBlocks')} />;
+  const official = catalogOnly(library.statBlocks, stat.id);
+  const duplicate = () => {
+    const copy = copyOfficialStat(stat);
+    update((lib) => saveStat(lib, copy));
+    openStat(copy.id, 'edit');
+  };
   return (
     <div data-testid="stat-view">
-      <WorkspaceHeader kicker="Stat block" title={stat.name || 'Untitled creature'} onBack={() => goLibrary('statBlocks')}>
-        <button type="button" className="btn brass" onClick={() => openStat(stat.id, 'edit')}>
-          Edit
+      <WorkspaceHeader kicker={official ? 'SRD stat block' : 'Stat block'} title={stat.name || 'Untitled creature'} onBack={() => goLibrary('statBlocks')}>
+        {official ? (
+          <button type="button" className="btn brass" data-testid="duplicate-official" onClick={duplicate}>
+            Duplicate
+          </button>
+        ) : (
+          <button type="button" className="btn brass" onClick={() => openStat(stat.id, 'edit')}>
+            Edit
+          </button>
+        )}
+        <button type="button" className="btn leather" onClick={() => void io.exportCreature(stat)}>
+          Export Creature
         </button>
       </WorkspaceHeader>
+      {official ? <p className="hint">Official SRD creature. Duplicate it to make an editable custom copy. It is not part of your library export.</p> : null}
       <StatBlockView stat={stat} presentation />
     </div>
   );
@@ -24,8 +42,9 @@ export function EncounterView({ id }: { id: string }) {
   const { library, update, goLibrary, openEncounter, openCombat } = useLibrary();
   const encounter = library.encounters.find((entry) => entry.id === id);
   if (!encounter) return <Missing label="encounter" onBack={() => goLibrary('encounters')} />;
-  const budget = encounterBudget(encounter, library.statBlocks, library.pcs);
-  const labels = encounterCreatureLabels(encounter, library.statBlocks);
+  const stats = creatureCatalog(library.statBlocks);
+  const budget = encounterBudget(encounter, stats, library.pcs);
+  const labels = encounterCreatureLabels(encounter, stats);
   return (
     <div className="builder" data-testid="encounter-view">
       <WorkspaceHeader kicker="Encounter" title={encounter.name || 'Untitled encounter'} onBack={() => goLibrary('encounters')}>

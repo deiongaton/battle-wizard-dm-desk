@@ -6,11 +6,14 @@ import {
   combatInProgress,
   createEmptyCombat,
   createPc,
+  creatureCatalog,
   removeCombatant,
+  resolveStat,
   saveCombat,
   savePc,
   sortCombatOrder,
 } from '../../../shared/model';
+import { isOfficialId } from '../../../shared/official';
 import { abilityMod, formatAdjusted, formatCombatTime, rollInitiative } from '../../../shared/rules';
 import type { Combat } from '../../../shared/types';
 import { useLibrary } from '../store';
@@ -53,9 +56,10 @@ export function Tracker({ id }: { id?: string }) {
   const viewingOther = Boolean(combat.viewId && combat.activeId && combat.viewId !== combat.activeId);
   const creature = combat.creatures.find((entry) => entry.instanceId === viewingId);
   const pc = combat.pcs.find((entry) => entry.instanceId === viewingId);
-  const stat = creature ? combat.snapshots[creature.statBlockId] ?? library.statBlocks.find((entry) => entry.id === creature.statBlockId) : undefined;
-  const matches = library.statBlocks.filter((entry) => entry.name.toLowerCase().includes(creatureQuery.trim().toLowerCase()));
-  const selected = library.statBlocks.find((entry) => entry.id === pickedStat) ?? matches[0];
+  const catalog = creatureCatalog(library.statBlocks);
+  const stat = creature ? combat.snapshots[creature.statBlockId] ?? resolveStat(library.statBlocks, creature.statBlockId) : undefined;
+  const matches = catalog.filter((entry) => entry.name.toLowerCase().includes(creatureQuery.trim().toLowerCase()));
+  const selected = catalog.find((entry) => entry.id === pickedStat) ?? matches[0];
   const availablePcs = library.pcs.filter((entry) => !combat.pcs.some((state) => state.pcId === entry.id));
 
   return (
@@ -209,6 +213,7 @@ export function Tracker({ id }: { id?: string }) {
               {matches.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}
+                  {isOfficialId(entry.id) && !library.statBlocks.some((stat) => stat.id === entry.id) ? ' · SRD' : ''}
                 </option>
               ))}
             </select>

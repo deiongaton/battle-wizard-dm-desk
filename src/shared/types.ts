@@ -115,6 +115,8 @@ export interface StatBlock {
   lairActions: Feature[];
   lairIntro: string;
   spellcasting: Spellcasting;
+  /** Data URL portrait for a custom creature. Official catalog entries leave this empty. */
+  image: string | null;
   createdAt: string;
   updatedAt: string;
 }

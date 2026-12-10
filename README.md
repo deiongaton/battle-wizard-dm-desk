@@ -91,6 +91,8 @@ The files are written to `release/`, which is gitignored. Packaging the Windows 
 
 Panel text on the DM Screen and Cheat Sheet is paraphrased from the System Reference Document 5.1 by Wizards of the Coast, available under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). It is not the full official rules text. See [LICENSE-SRD](LICENSE-SRD).
 
+The **WotC** tab is every monster from that same SRD 5.1, converted at build time from the [5e-bits/5e-database](https://github.com/5e-bits/5e-database) SRD JSON (MIT for the dataset, CC-BY-4.0 for the creature text). Those stat blocks ship with the app. They are read-only, they are not saved in your library file, and they are left out of Export Library. Duplicate one, or start a new creature from it, to get an editable custom copy. Custom creatures can also keep a portrait, which is included in creature and library export files.
+
 The first launch seeds a goblin and a mage so the tracker is usable immediately. The goblin and the mage’s prepared spells follow that SRD. The mage’s innate list, Contingency, and Arcane Pulse are sample entries so the usage boxes are visible.
 
 ## License

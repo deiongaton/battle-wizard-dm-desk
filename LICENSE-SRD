@@ -15,4 +15,10 @@ it is not a substitute for the books you use at the table. This attribution
 does not change the MIT License that covers the application code. See LICENSE
 for the code and NOTICE for a short summary of both licenses.
 
+The built-in creature catalog is produced by scripts/build-srd-monsters.mjs
+from data/5e-SRD-Monsters.json, taken from the 5e-bits/5e-database project.
+That dataset's code is under the MIT License. The monster entries themselves
+are SRD 5.1 text under CC-BY-4.0. No non-SRD Monster Manual creatures are
+included.
+
 SRD 5.1 © Wizards of the Coast LLC. Used under CC-BY-4.0.

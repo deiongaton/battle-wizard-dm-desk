@@ -1,3 +1,4 @@
+import { isOfficialId, officialMonsters, officialStat } from './official';
 import { columnLabel } from './rules';
 import { defaultDmScreen, defaultPanel } from './srd';
 import {
@@ -132,6 +133,7 @@ export function createStatBlock(partial: Partial<StatBlock> = {}): StatBlock {
     lairIntro:
       "On initiative count 20 (losing initiative ties), the creature can take one of the following lair actions. It can't use the same effect two rounds in a row.",
     spellcasting: emptySpellcasting(),
+    image: null,
     createdAt: SEEDED_AT,
     updatedAt: SEEDED_AT,
   };
@@ -266,6 +268,26 @@ export function duplicateStatBlock(stat: StatBlock): StatBlock {
   return { ...copy, id: uid(), name: `${stat.name} (copy)`, createdAt: stamp, updatedAt: stamp };
 }
 
+/** An editable custom creature made from a read-only SRD stat block. */
+export function copyOfficialStat(stat: StatBlock): StatBlock {
+  const copy = structuredClone(stat);
+  const stamp = nowIso();
+  return { ...copy, id: uid(), name: `${stat.name} (Copy)`, image: null, createdAt: stamp, updatedAt: stamp };
+}
+
+export function creatureCatalog(custom: StatBlock[]): StatBlock[] {
+  const owned = new Set(custom.map((stat) => stat.id));
+  return [...custom, ...officialMonsters.filter((stat) => !owned.has(stat.id))];
+}
+
+export function resolveStat(custom: StatBlock[], id: string): StatBlock | undefined {
+  return custom.find((stat) => stat.id === id) ?? officialStat(id);
+}
+
+export function catalogOnly(custom: StatBlock[], id: string): boolean {
+  return !custom.some((stat) => stat.id === id) && isOfficialId(id);
+}
+
 export function duplicatePc(pc: PlayerCharacter): PlayerCharacter {
   const stamp = nowIso();
   return { ...pc, id: uid(), name: `${pc.name} (copy)`, createdAt: stamp, updatedAt: stamp };
@@ -336,11 +358,12 @@ export function encounterCreatureLabels(
 }
 
 export function createCombatFromEncounter(lib: LibraryFile, encounter: Encounter, name?: string): Combat {
-  const plans = encounterCreatureLabels(encounter, lib.statBlocks);
+  const stats = creatureCatalog(lib.statBlocks);
+  const plans = encounterCreatureLabels(encounter, stats);
   const creatures: CreatureState[] = [];
   const snapshots: Record<string, StatBlock> = {};
   for (const row of encounter.creatures) {
-    const stat = lib.statBlocks.find((entry) => entry.id === row.statBlockId);
+    const stat = stats.find((entry) => entry.id === row.statBlockId);
     const plan = plans.find((entry) => entry.rowId === row.id);
     if (!stat || !plan) continue;
     snapshots[stat.id] = structuredClone(stat);
@@ -657,6 +680,13 @@ function normalizeSpeeds(raw: unknown): Speeds {
   };
 }
 
+function creatureImage(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (!/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(value)) return null;
+  if (value.length > 750_000) return null;
+  return value;
+}
+
 export function normalizeStat(raw: unknown): StatBlock | null {
   const record = asRecord(raw);
   if (!record) return null;
@@ -704,6 +734,7 @@ export function normalizeStat(raw: unknown): StatBlock | null {
     lairActions: normalizeFeatures(record.lairActions),
     lairIntro: str(record.lairIntro),
     spellcasting: normalizeSpellcasting(record.spellcasting),
+    image: creatureImage(record.image),
     createdAt: str(record.createdAt) || nowIso(),
     updatedAt: str(record.updatedAt) || nowIso(),
   });

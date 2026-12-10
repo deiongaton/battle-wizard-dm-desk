@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { createStatBlock, makeFeature, saveStat, uid } from '../../../shared/model';
+import { catalogOnly, copyOfficialStat, createStatBlock, makeFeature, saveStat, uid } from '../../../shared/model';
+import { officialMonsters, officialStat } from '../../../shared/official';
+import { downscaleCreatureImage } from '../images';
 import { abilityMod, formatMod, statProficiency, statXp, xpForCr } from '../../../shared/rules';
 import {
   ABILITY_KEYS,
@@ -26,6 +28,27 @@ export function StatBlockEditor({ id }: { id?: string }) {
   const [baseline] = useState(() => JSON.stringify(stat));
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [templateQuery, setTemplateQuery] = useState('');
+  const [imageError, setImageError] = useState<string | null>(null);
+  const locked = id ? catalogOnly(library.statBlocks, id) : false;
+  const lockedStat = locked && id ? officialStat(id) : undefined;
+  if (lockedStat) {
+    const duplicate = () => {
+      const copy = copyOfficialStat(lockedStat);
+      update((lib) => saveStat(lib, copy));
+      openStat(copy.id, 'edit');
+    };
+    return (
+      <div className="editor-page" data-testid="stat-locked">
+        <WorkspaceHeader kicker="SRD stat block" title={lockedStat.name} onBack={() => goLibrary('statBlocks')}>
+          <button type="button" className="btn brass" onClick={duplicate}>
+            Duplicate
+          </button>
+        </WorkspaceHeader>
+        <p className="hint">Official creatures stay read-only. Duplicate makes a custom copy you can edit.</p>
+      </div>
+    );
+  }
   if (id && !existing) return <Missing label="stat block" onBack={() => goLibrary('statBlocks')} />;
 
   const patch = (partial: Partial<StatBlock>) => setStat((current) => ({ ...current, ...partial }));
@@ -64,8 +87,66 @@ export function StatBlockEditor({ id }: { id?: string }) {
           className="editor-form"
           onSubmit={(event) => event.preventDefault()}
         >
+          {!id ? (
+            <section className="form-card" data-testid="official-template">
+              <h3>Start from an official creature</h3>
+              <p className="hint">Optional. Pick an SRD creature to prefill this draft. Nothing is saved until you press Save.</p>
+              <div className="add-row">
+                <input aria-label="Search official creatures" placeholder="Search WotC creatures" value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} />
+                <select
+                  aria-label="Official template"
+                  defaultValue=""
+                  onChange={(event) => {
+                    const source = officialMonsters.find((entry) => entry.id === event.target.value);
+                    if (!source) return;
+                    const draft = copyOfficialStat(source);
+                    setStat({ ...draft, name: source.name });
+                  }}
+                >
+                  <option value="">Choose a template</option>
+                  {officialMonsters
+                    .filter((entry) => entry.name.toLowerCase().includes(templateQuery.trim().toLowerCase()))
+                    .slice(0, 40)
+                    .map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name} (CR {entry.cr})
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </section>
+          ) : null}
           <section className="form-card" id="sec-identity">
             <h3>Identity</h3>
+            <div className="image-field">
+              {stat.image ? <img className="creature-portrait" src={stat.image} alt="" /> : <p className="hint">No portrait yet.</p>}
+              <label className="btn leather small">
+                {stat.image ? 'Replace image' : 'Upload image'}
+                <input
+                  className="visually-hidden"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  data-testid="creature-image"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (!file) return;
+                    void downscaleCreatureImage(file)
+                      .then((image) => {
+                        setImageError(null);
+                        patch({ image });
+                      })
+                      .catch((error: unknown) => setImageError(error instanceof Error ? error.message : 'Could not use that image.'));
+                  }}
+                />
+              </label>
+              {stat.image ? (
+                <button type="button" className="btn danger small" onClick={() => patch({ image: null })}>
+                  Remove image
+                </button>
+              ) : null}
+              {imageError ? <p className="hint">{imageError}</p> : null}
+            </div>
             <div className="form-grid">
               <Field label="Name" value={stat.name} onChange={(name) => patch({ name })} />
               <label className="field">
