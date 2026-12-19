@@ -596,7 +596,7 @@ function FormatBar({ target, value, onChange }: { target: string; value: string;
           : `${start > 0 && value[start - 1] !== '\n' ? '\n' : ''}${selected
               .split('\n')
               .map((line) => `- ${line.replace(/^[-*]\s+/, '')}`)
-              .join('\n')}`;
+              .join('\n')}${end < value.length && value[end] !== '\n' ? '\n' : ''}`;
     onChange(`${value.slice(0, start)}${insert}${value.slice(end)}`);
   };
   return (
