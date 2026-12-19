@@ -41,8 +41,8 @@ The Windows installer on the [releases page](https://github.com/deiongaton/battl
 
 Windows builds are attached to [GitHub Releases](https://github.com/deiongaton/battle-wizard-dm-desk/releases), not stored in this repository.
 
-- `Battle-Wizard-DM-Desk-Setup-1.5.1.exe` — installer. You can choose the install folder. It adds a Start menu shortcut named Battle Wizard DM Desk.
-- `Battle-Wizard-DM-Desk-Portable-1.5.1.exe` — one file you can run without installing.
+- `Battle-Wizard-DM-Desk-Setup-1.5.2.exe` — installer. You can choose the install folder. It adds a Start menu shortcut named Battle Wizard DM Desk.
+- `Battle-Wizard-DM-Desk-Portable-1.5.2.exe` — one file you can run without installing.
 
 The build is unsigned. Windows SmartScreen may say it prevented an unrecognized app from starting. Choose **More info**, then **Run anyway**.
 

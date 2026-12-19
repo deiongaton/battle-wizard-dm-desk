@@ -321,7 +321,26 @@ input::placeholder, textarea::placeholder { color: rgba(203, 184, 154, 0.55); }
 .editor-layout { flex: 1; min-height: 0; align-items: stretch; }
 .editor-form { overflow: auto; min-height: 0; }
 .preview-col { overflow: auto; min-height: 0; max-height: 100%; position: static; }
-.panel-title { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.panel-title {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  text-decoration: none;
+  transition: filter 0.12s ease, text-shadow 0.12s ease, color 0.12s ease;
+}
+.panel-title:hover,
+.panel-title:focus-visible {
+  color: var(--cream);
+  cursor: pointer;
+  filter: brightness(1.18);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-shadow: 0 0 14px rgba(246, 226, 174, 0.6);
+}
 .library-grid.panel-only { grid-template-columns: 1fr; min-height: calc(100vh - 180px); }
 .library-panel .library-section { min-height: calc(100vh - 200px); }
 .hit-dice { display: flex; align-items: center; gap: 0.4rem; }
