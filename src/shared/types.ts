@@ -117,6 +117,8 @@ export interface StatBlock {
   spellcasting: Spellcasting;
   /** Data URL portrait for a custom creature. Official catalog entries leave this empty. */
   image: string | null;
+  /** Portrait focal point, 0–100, used as object-position. */
+  imageFocus?: { x: number; y: number };
   createdAt: string;
   updatedAt: string;
 }
@@ -126,6 +128,7 @@ export interface PlayerCharacter {
   name: string;
   level: number;
   maxHp: number;
+  currentHp: number;
   ac: number;
   dexScore: number;
   notes: string;
@@ -137,6 +140,8 @@ export interface EncounterCreature {
   id: string;
   statBlockId: string;
   count: number;
+  /** Friendly creature fighting with the party. Omitted or false means an enemy. */
+  ally?: boolean;
 }
 
 export interface Encounter {
@@ -160,6 +165,7 @@ export interface CreatureState {
   instanceId: string;
   statBlockId: string;
   displayName: string;
+  ally?: boolean;
   initiative: number | null;
   currentHp: number;
   currentAc: number;

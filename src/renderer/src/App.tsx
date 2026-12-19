@@ -1,6 +1,6 @@
 import { DmScreenPage } from './components/DmScreen';
 import { EncounterBuilder } from './components/EncounterBuilder';
-import { LibraryView } from './components/LibraryView';
+import { LibraryPanel, LibraryView } from './components/LibraryView';
 import { PcEditor } from './components/PcEditor';
 import { Shell } from './components/Shell';
 import { StatBlockEditor } from './components/StatBlockEditor';
@@ -23,6 +23,7 @@ function Desk() {
     <Shell>
       {saveError && view.name === 'library' ? <p className="banner other">{saveError}</p> : null}
       {view.name === 'library' ? <LibraryView /> : null}
+      {view.name === 'panel' ? <LibraryPanel section={view.section} /> : null}
       {view.name === 'dm-screen' ? <DmScreenPage /> : null}
       {view.name === 'new' && view.kind === 'stat' ? <StatBlockEditor /> : null}
       {view.name === 'new' && view.kind === 'encounter' ? <EncounterBuilder /> : null}

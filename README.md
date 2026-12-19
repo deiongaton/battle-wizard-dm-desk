@@ -10,7 +10,7 @@ The web app runs in Chrome with nothing to install first: [Battle Wizard DM Desk
 
 On a Chromebook, open that link in Chrome and use the install icon in the address bar (**Install Battle Wizard DM Desk**). It then opens in its own window, like an app. After the first visit it keeps working offline. The library and the last screen are saved in the browser with IndexedDB. **Import Library**, **Export Library**, **Import Creature**, and **Export Creature** use the same JSON as the Windows app, so a library can move from one to the other with those buttons.
 
-The Windows installer on the [releases page](https://github.com/deiongaton/battle-wizard-dm-desk/releases) is still the desktop app. It keeps saving `library.json` in the Battle Wizard DM Desk app-data folder.
+The Windows installer on the [releases page](https://github.com/deiongaton/battle-wizard-dm-desk/releases) is still the desktop app. It opens maximized and keeps saving `library.json` in the Battle Wizard DM Desk app-data folder. The installed app checks GitHub Releases for a newer version and can download the Setup installer. The Portable exe downloads the new Portable file instead of replacing itself. The web app shows **Update available — Reload** when a new version is ready.
 
 ## Features
 
@@ -41,8 +41,8 @@ The Windows installer on the [releases page](https://github.com/deiongaton/battl
 
 Windows builds are attached to [GitHub Releases](https://github.com/deiongaton/battle-wizard-dm-desk/releases), not stored in this repository.
 
-- `Battle-Wizard-DM-Desk-Setup-1.2.1.exe` — installer. You can choose the install folder. It adds a Start menu shortcut named Battle Wizard DM Desk.
-- `Battle-Wizard-DM-Desk-Portable-1.2.1.exe` — one file you can run without installing.
+- `Battle-Wizard-DM-Desk-Setup-1.5.0.exe` — installer. You can choose the install folder. It adds a Start menu shortcut named Battle Wizard DM Desk.
+- `Battle-Wizard-DM-Desk-Portable-1.5.0.exe` — one file you can run without installing.
 
 The build is unsigned. Windows SmartScreen may say it prevented an unrecognized app from starting. Choose **More info**, then **Run anyway**.
 

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { APP_DIR, migrateLegacyAppData } from '../shared/migrate';
 import { SRD_CREDIT } from '../shared/srd';
+import { checkForUpdate, downloadUpdate, launchInstaller, openReleasePage, revealDownload } from './updates';
 
 const PRODUCT_NAME = 'Battle Wizard DM Desk';
 
@@ -91,7 +92,10 @@ function createWindow(): void {
     },
   });
   mainWindow = window;
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => {
+    window.maximize();
+    window.show();
+  });
   if (process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
@@ -207,6 +211,10 @@ function buildMenu(window: BrowserWindow): void {
           },
         },
         {
+          label: 'Check for Updates',
+          click: () => window.webContents.send('menu-action', 'check-updates'),
+        },
+        {
           label: 'About Battle Wizard DM Desk',
           click: () => {
             void dialog.showMessageBox(window, {
@@ -255,6 +263,42 @@ ipcMain.on('session:save-sync', (event, data: unknown) => {
   } catch (error) {
     event.returnValue = { ok: false, error: error instanceof Error ? error.message : 'Save failed.' };
   }
+});
+
+ipcMain.handle('app:version', () => app.getVersion());
+
+ipcMain.handle('updates:check', async () => {
+  try {
+    return { ok: true, update: await checkForUpdate() };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Could not check for updates.' };
+  }
+});
+
+ipcMain.handle('updates:install', async (_event, payload: unknown) => {
+  const record = payload && typeof payload === 'object' ? (payload as { url?: string; version?: string; portable?: boolean }) : {};
+  if (typeof record.url !== 'string' || typeof record.version !== 'string') return { ok: false, error: 'That update is missing a download.' };
+  try {
+    const fileName = record.portable
+      ? `Battle-Wizard-DM-Desk-Portable-${record.version}.exe`
+      : `Battle-Wizard-DM-Desk-Setup-${record.version}.exe`;
+    const filePath = await downloadUpdate(record.url, fileName, (received, total) => {
+      mainWindow?.webContents.send('update-progress', { received, total });
+    });
+    if (record.portable || process.env.PORTABLE_EXECUTABLE_FILE) {
+      revealDownload(filePath);
+      return { ok: true, path: filePath, portable: true };
+    }
+    launchInstaller(filePath);
+    return { ok: true, path: filePath, portable: false };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Could not download the update.' };
+  }
+});
+
+ipcMain.handle('updates:open-release', async (_event, url: unknown) => {
+  await openReleasePage(typeof url === 'string' ? url : '');
+  return { ok: true };
 });
 
 ipcMain.handle('window:title', (_event, title: unknown) => {

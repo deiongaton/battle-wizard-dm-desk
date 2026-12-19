@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { copyOfficialStat, creatureCatalog, duplicateStatBlock, saveCombat, saveEncounter, savePc, saveStat } from '../../../shared/model';
 import { officialMonsters } from '../../../shared/official';
 import { formatXp, parseCr, statXp } from '../../../shared/rules';
@@ -9,7 +9,26 @@ import { useIo } from './Shell';
 
 type CrBand = 'all' | '0-1' | '2-4' | '5-10' | '11-16' | '17+';
 
-export function LibraryView() {
+export function LibraryPanel({ section }: { section: Section }) {
+  const { goBack } = useLibrary();
+  const title = section === 'statBlocks' ? 'Stat blocks' : section === 'encounters' ? 'Encounters' : section === 'pcs' ? 'Characters' : 'Combats';
+  return (
+    <div className="library-panel" data-testid="library-panel">
+      <div className="workspace-head">
+        <button type="button" className="btn leather" onClick={goBack}>
+          Back
+        </button>
+        <div className="workspace-title">
+          <p className="kicker">Library</p>
+          <h2>{title}</h2>
+        </div>
+      </div>
+      <LibraryView only={section} />
+    </div>
+  );
+}
+
+export function LibraryView({ only }: { only?: Section } = {}) {
   const store = useLibrary();
   const io = useIo();
   const { library } = store;
@@ -65,7 +84,7 @@ export function LibraryView() {
 
   return (
     <div className="library" data-testid="library">
-      <div className="library-intro">
+      {only ? null : (<div className="library-intro">
         <div className="library-intro-row">
           <div>
             <h2>The library</h2>
@@ -83,9 +102,9 @@ export function LibraryView() {
             </button>
           </div>
         </div>
-      </div>
-      <div className="library-grid">
-        <StatSection
+      </div>)}
+      <div className={only ? 'library-grid panel-only' : 'library-grid'}>
+        {!only || only === 'statBlocks' ? <StatSection
           stats={library.statBlocks}
           onView={(stat) => store.openStat(stat.id, 'view')}
           onEdit={(stat) => store.openStat(stat.id, 'edit')}
@@ -103,8 +122,8 @@ export function LibraryView() {
                 : 'Combats already started keep their own copy.',
             );
           }}
-        />
-        <EncounterSection
+        /> : null}
+        {!only || only === 'encounters' ? <EncounterSection
           encounters={library.encounters}
           stats={creatureCatalog(library.statBlocks)}
           pcs={library.pcs}
@@ -115,8 +134,8 @@ export function LibraryView() {
           onDelete={(encounter) =>
             askDelete('encounters', encounter.id, encounter.name, 'Combats already started from this encounter are kept.')
           }
-        />
-        <PcSection
+        /> : null}
+        {!only || only === 'pcs' ? <PcSection
           pcs={library.pcs}
           onView={(pc) => store.openPc(pc.id, 'view')}
           onEdit={(pc) => store.openPc(pc.id, 'edit')}
@@ -130,15 +149,15 @@ export function LibraryView() {
               'They leave every encounter roster. A combat that already includes them keeps that copy.',
             )
           }
-        />
-        <CombatSection
+        /> : null}
+        {!only || only === 'combats' ? <CombatSection
           combats={library.combats}
           onView={(combat) => store.openCombat(combat.id, 'view')}
           onEdit={(combat) => store.openCombat(combat.id, 'edit')}
           onCreate={() => store.openNew('combat')}
           onRename={(combat) => askRename('combats', combat.id, combat.name)}
           onDelete={(combat) => askDelete('combats', combat.id, combat.name, 'The in-progress tracker state will be lost.')}
-        />
+        /> : null}
       </div>
       {rename ? (
         <Modal title="Rename" onClose={() => setRename(null)}>
@@ -199,12 +218,18 @@ function StatSection({
 }) {
   const io = useIo();
   const store = useLibrary();
-  const [tab, setTab] = useState<'custom' | 'wotc'>('custom');
-  const [query, setQuery] = useState('');
-  const [band, setBand] = useState<CrBand>('all');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [sort, setSort] = useState<'name' | 'cr'>('name');
+  const { tab, query, typeFilter, sort } = store.statPlace;
+  const band = store.statPlace.band as CrBand;
+  const setTab = (next: 'custom' | 'wotc') => store.setStatPlace({ tab: next });
+  const setQuery = (next: string) => store.setStatPlace({ query: next });
+  const setBand = (next: CrBand) => store.setStatPlace({ band: next });
+  const setTypeFilter = (next: string) => store.setStatPlace({ typeFilter: next });
+  const setSort = (next: 'name' | 'cr') => store.setStatPlace({ sort: next });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = store.statPlace.scroll;
+  }, [store.statPlace.scroll, tab]);
   const source = tab === 'custom' ? stats : officialMonsters;
   const types = useMemo(() => [...new Set(source.map((stat) => stat.type))].sort((a, b) => a.localeCompare(b)), [source]);
   const selected = source.find((stat) => stat.id === selectedId) ?? null;
@@ -228,7 +253,11 @@ function StatSection({
   return (
     <section className="library-section" data-testid="library-stats">
       <header>
-        <h3>Stat blocks</h3>
+        <h3>
+          <button type="button" className="panel-title" data-testid="open-stat-panel" onClick={() => store.openPanel('statBlocks')}>
+            Stat blocks
+          </button>
+        </h3>
         <div className="stat-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'custom'} className={tab === 'custom' ? 'on' : ''} data-testid="tab-custom" onClick={() => { setTab('custom'); setSelectedId(null); setTypeFilter('all'); }}>
             Custom
@@ -273,7 +302,7 @@ function StatSection({
         </select>
       </div>
       <p className="hint">{visible.length} shown{tab === 'wotc' ? ` of ${officialMonsters.length} SRD creatures` : ''}.</p>
-      <div className="entry-list">
+      <div className="entry-list" ref={listRef} onScroll={(event) => store.setStatPlace({ scroll: event.currentTarget.scrollTop })}>
         {visible.length === 0 ? <p className="empty">No stat blocks match.</p> : null}
         {visible.map((stat) => (
           <article key={stat.id} className={stat.id === selectedId ? 'entry selected' : 'entry'} onClick={() => setSelectedId(stat.id)}>
@@ -316,7 +345,13 @@ function EncounterSection({
   onRename: (encounter: Encounter) => void;
   onDelete: (encounter: Encounter) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const store = useLibrary();
+  const query = store.listPlace.encounters.query;
+  const setQuery = (next: string) => store.setListPlace('encounters', { query: next });
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = store.listPlace.encounters.scroll;
+  }, [store.listPlace.encounters.scroll]);
   const visible = encounters.filter((encounter) => {
     const names = encounter.creatures
       .map((row) => stats.find((stat) => stat.id === row.statBlockId)?.name ?? '')
@@ -326,7 +361,11 @@ function EncounterSection({
   return (
     <section className="library-section" data-testid="library-encounters">
       <header>
-        <h3>Encounters</h3>
+        <h3>
+          <button type="button" className="panel-title" onClick={() => store.openPanel('encounters')}>
+            Encounters
+          </button>
+        </h3>
         <button type="button" className="btn brass small" onClick={onCreate}>
           New
         </button>
@@ -334,7 +373,7 @@ function EncounterSection({
       <div className="filters">
         <input aria-label="Search encounters" placeholder="Search encounters" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      <div className="entry-list">
+      <div className="entry-list" ref={listRef} onScroll={(event) => store.setListPlace('encounters', { scroll: event.currentTarget.scrollTop })}>
         {visible.length === 0 ? <p className="empty">No encounters yet. Build one and it stays in this list.</p> : null}
         {visible.map((encounter) => {
           const creatures = encounter.creatures.reduce((sum, row) => sum + row.count, 0);
@@ -376,12 +415,22 @@ function PcSection({
   onRename: (pc: PlayerCharacter) => void;
   onDelete: (pc: PlayerCharacter) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const store = useLibrary();
+  const query = store.listPlace.pcs.query;
+  const setQuery = (next: string) => store.setListPlace('pcs', { query: next });
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = store.listPlace.pcs.scroll;
+  }, [store.listPlace.pcs.scroll]);
   const visible = pcs.filter((pc) => `${pc.name} ${pc.notes}`.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <section className="library-section" data-testid="library-pcs">
       <header>
-        <h3>Characters</h3>
+        <h3>
+          <button type="button" className="panel-title" onClick={() => store.openPanel('pcs')}>
+            Characters
+          </button>
+        </h3>
         <button type="button" className="btn brass small" onClick={onCreate}>
           New
         </button>
@@ -389,16 +438,36 @@ function PcSection({
       <div className="filters">
         <input aria-label="Search characters" placeholder="Search characters" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      <div className="entry-list">
+      <div className="entry-list" ref={listRef} onScroll={(event) => store.setListPlace('pcs', { scroll: event.currentTarget.scrollTop })}>
         {visible.length === 0 ? <p className="empty">No saved characters. Add the party once and reuse them in any encounter.</p> : null}
         {visible.map((pc) => (
           <article key={pc.id} className="entry">
             <div>
               <h4>{pc.name}</h4>
               <p>
-                {pc.maxHp} HP · AC {pc.ac}
+                Level {pc.level} · {pc.currentHp}/{pc.maxHp} HP · AC {pc.ac}
                 {pc.notes ? ` · ${pc.notes}` : ''}
               </p>
+              <label className="hp-inline">
+                Current HP
+                <input
+                  aria-label={`${pc.name} current HP`}
+                  type="number"
+                  value={pc.currentHp}
+                  onChange={(event) => {
+                    if (!Number.isFinite(event.target.valueAsNumber)) return;
+                    const currentHp = Math.trunc(event.target.valueAsNumber);
+                    store.update((lib) => ({
+                      ...lib,
+                      pcs: lib.pcs.map((entry) => (entry.id === pc.id ? { ...entry, currentHp } : entry)),
+                      combats: lib.combats.map((combat) => ({
+                        ...combat,
+                        pcs: combat.pcs.map((state) => (state.pcId === pc.id ? { ...state, currentHp } : state)),
+                      })),
+                    }));
+                  }}
+                />
+              </label>
             </div>
             <Actions
               onView={() => onView(pc)}
@@ -428,7 +497,13 @@ function CombatSection({
   onRename: (combat: Combat) => void;
   onDelete: (combat: Combat) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const store = useLibrary();
+  const query = store.listPlace.combats.query;
+  const setQuery = (next: string) => store.setListPlace('combats', { query: next });
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = store.listPlace.combats.scroll;
+  }, [store.listPlace.combats.scroll]);
   const visible = combats.filter((combat) => {
     const names = [...combat.creatures.map((creature) => creature.displayName), ...combat.pcs.map((pc) => pc.name)];
     return `${combat.name} ${names.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase());
@@ -436,7 +511,11 @@ function CombatSection({
   return (
     <section className="library-section" data-testid="library-combats">
       <header>
-        <h3>Combats</h3>
+        <h3>
+          <button type="button" className="panel-title" onClick={() => store.openPanel('combats')}>
+            Combats
+          </button>
+        </h3>
         <button type="button" className="btn brass small" onClick={onCreate}>
           New
         </button>
@@ -444,7 +523,7 @@ function CombatSection({
       <div className="filters">
         <input aria-label="Search combats" placeholder="Search combats" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      <div className="entry-list">
+      <div className="entry-list" ref={listRef} onScroll={(event) => store.setListPlace('combats', { scroll: event.currentTarget.scrollTop })}>
         {visible.length === 0 ? <p className="empty">No fights yet. Begin one from an encounter, or start an empty combat here.</p> : null}
         {visible.map((combat) => (
           <article key={combat.id} className="entry">

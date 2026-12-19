@@ -29,6 +29,7 @@ import {
   type StatBlock,
 } from '../../../shared/types';
 import { Pips } from './Pips';
+import { RichText } from './RichText';
 
 export function StatBlockView({
   stat,
@@ -69,7 +70,15 @@ export function StatBlockView({
         <GoldBar />
         <div className="stat-inner">
           {down ? <div className="down-stamp">Down</div> : null}
-          {stat.image ? <img className="creature-portrait" src={stat.image} alt="" data-testid="creature-portrait" /> : null}
+          {stat.image ? (
+            <img
+              className="creature-portrait"
+              src={stat.image}
+              alt=""
+              data-testid="creature-portrait"
+              style={{ objectPosition: `${stat.imageFocus?.x ?? 50}% ${stat.imageFocus?.y ?? 50}%` }}
+            />
+          ) : null}
           <h2 className="creature-name">{stat.name || 'Unnamed creature'}</h2>
           <p className="creature-meta">
             {stat.size} {stat.type || 'creature'}, {stat.alignment || 'unaligned'}
@@ -308,7 +317,11 @@ export function StatBlockView({
           {stat.lairActions.length > 0 ? (
             <>
               <h3 className="section-title">Lair Actions</h3>
-              {stat.lairIntro.trim() ? <p className="legendary-intro">{stat.lairIntro.trim()}</p> : null}
+              {stat.lairIntro.trim() ? (
+                <div className="legendary-intro">
+                  <RichText text={stat.lairIntro.trim()} />
+                </div>
+              ) : null}
               <FeatureList
                 features={stat.lairActions}
                 spent={current.featureSpent}
@@ -635,7 +648,7 @@ function FeatureList({
         const showPips = feature.use.kind !== 'none' && feature.use.max > 0;
         const heading = featureHeading(feature);
         return (
-          <p key={feature.id} className="feature">
+          <div key={feature.id} className="feature">
             <strong className="feature-name">{heading}.</strong>
             {showPips ? (
               <Pips
@@ -660,8 +673,10 @@ function FeatureList({
               </button>
             ) : null}
             {rolls[feature.id] ? <span className="roll-note">{rolls[feature.id]}</span> : null}{' '}
-            <span className="feature-text">{feature.text}</span>
-          </p>
+            <span className="feature-text">
+              <RichText text={feature.text} />
+            </span>
+          </div>
         );
       })}
     </>

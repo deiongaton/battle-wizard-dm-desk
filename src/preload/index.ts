@@ -13,8 +13,17 @@ const api = {
   importJson: (title: string) => ipcRenderer.invoke('json:import', title),
   userDataPath: () => ipcRenderer.invoke('app:userData'),
   setTitle: (title: string) => ipcRenderer.invoke('window:title', title),
-  onMenu: (callback: (action: 'export' | 'import') => void) => {
-    const listener = (_event: unknown, action: 'export' | 'import') => callback(action);
+  appVersion: () => ipcRenderer.invoke('app:version') as Promise<string>,
+  checkForUpdate: () => ipcRenderer.invoke('updates:check'),
+  installUpdate: (payload: { url: string; version: string; portable: boolean }) => ipcRenderer.invoke('updates:install', payload),
+  openReleasePage: (url: string) => ipcRenderer.invoke('updates:open-release', url),
+  onUpdateProgress: (callback: (progress: { received: number; total: number }) => void) => {
+    const listener = (_event: unknown, progress: { received: number; total: number }) => callback(progress);
+    ipcRenderer.on('update-progress', listener);
+    return () => ipcRenderer.removeListener('update-progress', listener);
+  },
+  onMenu: (callback: (action: 'export' | 'import' | 'check-updates') => void) => {
+    const listener = (_event: unknown, action: 'export' | 'import' | 'check-updates') => callback(action);
     ipcRenderer.on('menu-action', listener);
     return () => ipcRenderer.removeListener('menu-action', listener);
   },

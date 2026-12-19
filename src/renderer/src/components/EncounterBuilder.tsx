@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   createCombatFromEncounter,
   createEncounter,
@@ -11,8 +11,8 @@ import {
   savePc,
   uniqueName,
 } from '../../../shared/model';
-import { isOfficialId } from '../../../shared/official';
-import { encounterBudget, formatXp } from '../../../shared/rules';
+import { isOfficialId, officialMonsters } from '../../../shared/official';
+import { encounterBudget, formatXp, parseCr } from '../../../shared/rules';
 import type { Encounter } from '../../../shared/types';
 import { useLibrary } from '../store';
 import { DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
@@ -24,6 +24,9 @@ export function EncounterBuilder({ id }: { id?: string }) {
   const [baseline] = useState(() => JSON.stringify(encounter));
   const [discarding, setDiscarding] = useState(false);
   const [creatureQuery, setCreatureQuery] = useState('');
+  const [creatureTab, setCreatureTab] = useState<'custom' | 'wotc'>('custom');
+  const [creatureBand, setCreatureBand] = useState('all');
+  const [creatureType, setCreatureType] = useState('all');
   const [quantity, setQuantity] = useState(1);
   const [pickedStat, setPickedStat] = useState('');
   const [addingPc, setAddingPc] = useState(false);
@@ -45,8 +48,23 @@ export function EncounterBuilder({ id }: { id?: string }) {
   const catalog = creatureCatalog(library.statBlocks);
   const budget = encounterBudget(encounter, catalog, library.pcs);
   const labels = encounterCreatureLabels(encounter, catalog);
-  const matches = catalog.filter((stat) => stat.name.toLowerCase().includes(creatureQuery.trim().toLowerCase()));
-  const selected = catalog.find((stat) => stat.id === pickedStat) ?? matches[0];
+  const source = creatureTab === 'custom' ? library.statBlocks : officialMonsters;
+  const creatureTypes = useMemo(() => [...new Set(source.map((stat) => stat.type))].sort((a, b) => a.localeCompare(b)), [source]);
+  const matches = source.filter((stat) => {
+    const q = creatureQuery.trim().toLowerCase();
+    if (creatureBand !== 'all') {
+      const cr = parseCr(stat.cr) ?? 0;
+      if (creatureBand === '0-1' && !(cr >= 0 && cr <= 1)) return false;
+      if (creatureBand === '2-4' && !(cr >= 2 && cr <= 4)) return false;
+      if (creatureBand === '5-10' && !(cr >= 5 && cr <= 10)) return false;
+      if (creatureBand === '11-16' && !(cr >= 11 && cr <= 16)) return false;
+      if (creatureBand === '17+' && cr < 17) return false;
+    }
+    if (creatureType !== 'all' && stat.type !== creatureType) return false;
+    if (!q) return true;
+    return `${stat.name} ${stat.size} ${stat.type} ${stat.alignment} ${stat.cr}`.toLowerCase().includes(q);
+  });
+  const selected = matches.find((stat) => stat.id === pickedStat) ?? matches[0];
 
   const addCreature = () => {
     if (!selected) return;
@@ -123,13 +141,39 @@ export function EncounterBuilder({ id }: { id?: string }) {
 
           <section className="form-card">
             <h3>Creatures</h3>
-            <div className="add-row">
+            <div className="stat-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={creatureTab === 'custom'} className={creatureTab === 'custom' ? 'on' : ''} onClick={() => { setCreatureTab('custom'); setCreatureType('all'); }}>
+                Custom
+              </button>
+              <button type="button" role="tab" aria-selected={creatureTab === 'wotc'} className={creatureTab === 'wotc' ? 'on' : ''} onClick={() => { setCreatureTab('wotc'); setCreatureType('all'); }}>
+                WotC
+              </button>
+            </div>
+            <div className="filters">
               <input
                 aria-label="Search library creatures"
-                placeholder="Search the library"
+                placeholder="Search name, type, CR"
                 value={creatureQuery}
                 onChange={(event) => setCreatureQuery(event.target.value)}
               />
+              <select aria-label="Filter creatures by challenge" value={creatureBand} onChange={(event) => setCreatureBand(event.target.value)}>
+                <option value="all">All CR</option>
+                <option value="0-1">CR 0–1</option>
+                <option value="2-4">CR 2–4</option>
+                <option value="5-10">CR 5–10</option>
+                <option value="11-16">CR 11–16</option>
+                <option value="17+">CR 17+</option>
+              </select>
+              <select aria-label="Filter creatures by type" value={creatureType} onChange={(event) => setCreatureType(event.target.value)}>
+                <option value="all">All types</option>
+                {creatureTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="add-row">
               <select aria-label="Creature to add" value={selected?.id ?? ''} onChange={(event) => setPickedStat(event.target.value)}>
                 {matches.map((stat) => (
                   <option key={stat.id} value={stat.id}>
@@ -179,6 +223,17 @@ export function EncounterBuilder({ id }: { id?: string }) {
                         }}
                       />
                     </label>
+                    <button
+                      type="button"
+                      className={row.ally ? 'btn brass small' : 'btn leather small'}
+                      onClick={() =>
+                        patch({
+                          creatures: encounter.creatures.map((entry) => (entry.id === row.id ? { ...entry, ally: !entry.ally } : entry)),
+                        })
+                      }
+                    >
+                      {row.ally ? 'Ally' : 'Enemy'}
+                    </button>
                     <button
                       type="button"
                       className="btn danger small"
@@ -261,12 +316,16 @@ export function EncounterBuilder({ id }: { id?: string }) {
           ))}
           {budget.missing > 0 ? <p>{budget.missing} row(s) point at a missing stat block.</p> : null}
           <p>
-            <strong>Total</strong> {formatXp(budget.rawXp)} XP
+            <strong>Enemy XP</strong> {formatXp(budget.rawXp)}
+            {budget.allyXp > 0 ? ` − ally ${formatXp(budget.allyXp)} = ${formatXp(Math.max(0, budget.rawXp - budget.allyXp))}` : ''}
           </p>
           <p>
             <strong>Adjusted</strong> {formatXp(budget.adjustedXp)} XP
             <span className="hint"> ×{budget.multiplier}</span>
           </p>
+          {budget.allyCount > 0 ? (
+            <p className="hint">Allies are factored in: {budget.allyCount} allied creature{budget.allyCount === 1 ? '' : 's'} offset {formatXp(budget.allyXp)} XP.</p>
+          ) : null}
           <p className={`difficulty ${budget.difficulty?.toLowerCase() ?? 'none'}`}>{budget.difficulty ?? 'Add a party to rate this'}</p>
           {budget.thresholds ? (
             <p className="hint" data-testid="difficulty-note">

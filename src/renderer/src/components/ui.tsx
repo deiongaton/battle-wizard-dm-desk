@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal } from './Modal';
 
 export function WorkspaceHeader({
   kicker,
   title,
   onBack,
-  backLabel = 'Library',
+  backLabel = 'Back',
   children,
 }: {
   kicker: string;
@@ -91,6 +91,7 @@ export function NumberField({
   onChange,
   min,
   max,
+  fallback,
   hint,
 }: {
   label: string;
@@ -98,23 +99,70 @@ export function NumberField({
   onChange: (value: number) => void;
   min?: number;
   max?: number;
+  fallback?: number;
   hint?: string;
 }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <input
-        type="number"
-        value={Number.isFinite(value) ? value : 0}
-        min={min}
-        max={max}
-        onChange={(event) => {
-          const next = event.target.valueAsNumber;
-          if (Number.isFinite(next)) onChange(Math.trunc(next));
-        }}
-      />
+      <DraftNumber value={value} min={min} max={max} fallback={fallback ?? min ?? 0} onChange={onChange} />
       {hint ? <small>{hint}</small> : null}
     </label>
+  );
+}
+
+export function DraftNumber({
+  value,
+  onChange,
+  fallback,
+  min,
+  max,
+  step,
+  label,
+}: {
+  value: number | null;
+  onChange: (value: number) => void;
+  fallback: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  label?: string;
+}) {
+  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setDraft(value == null ? '' : String(value));
+  }, [value]);
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      step={step}
+      value={draft}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setDraft(raw);
+        if (raw.trim() === '') return;
+        const next = Number(raw);
+        if (Number.isFinite(next)) onChange(Math.trunc(next));
+      }}
+      onBlur={() => {
+        focused.current = false;
+        if (draft.trim() === '' || !Number.isFinite(Number(draft))) {
+          setDraft(String(fallback));
+          onChange(fallback);
+          return;
+        }
+        let next = Math.trunc(Number(draft));
+        if (min != null) next = Math.max(min, next);
+        if (max != null) next = Math.min(max, next);
+        setDraft(String(next));
+        onChange(next);
+      }}
+    />
   );
 }
 

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { catalogOnly, copyOfficialStat, createStatBlock, makeFeature, saveStat, uid } from '../../../shared/model';
 import { officialMonsters, officialStat } from '../../../shared/official';
 import { downscaleCreatureImage } from '../images';
 import { abilityMod, formatMod, statProficiency, statXp, xpForCr } from '../../../shared/rules';
+import { formatHitDice, formatSenses, parseHitDice, parseSenses, SENSE_NAMES, STANDARD_DICE } from '../../../shared/statfields';
 import {
   ABILITY_KEYS,
   ABILITY_NAME,
@@ -19,10 +20,11 @@ import {
 } from '../../../shared/types';
 import { useLibrary } from '../store';
 import { StatBlockView } from './StatBlockView';
-import { AreaField, DiscardDialog, Field, Missing, NumberField, WorkspaceHeader } from './ui';
+import { AreaField, DiscardDialog, DraftNumber, Field, Missing, NumberField, WorkspaceHeader } from './ui';
 
 export function StatBlockEditor({ id }: { id?: string }) {
-  const { library, update, goLibrary, openStat } = useLibrary();
+  const { library, update, goBack, openStat } = useLibrary();
+  const [templateTab, setTemplateTab] = useState<'custom' | 'wotc'>('wotc');
   const existing = id ? library.statBlocks.find((entry) => entry.id === id) : undefined;
   const [stat, setStat] = useState<StatBlock>(() => structuredClone(existing ?? createStatBlock({ name: '' })));
   const [baseline] = useState(() => JSON.stringify(stat));
@@ -40,7 +42,7 @@ export function StatBlockEditor({ id }: { id?: string }) {
     };
     return (
       <div className="editor-page" data-testid="stat-locked">
-        <WorkspaceHeader kicker="SRD stat block" title={lockedStat.name} onBack={() => goLibrary('statBlocks')}>
+        <WorkspaceHeader kicker="SRD stat block" title={lockedStat.name} onBack={goBack}>
           <button type="button" className="btn brass" onClick={duplicate}>
             Duplicate
           </button>
@@ -49,14 +51,14 @@ export function StatBlockEditor({ id }: { id?: string }) {
       </div>
     );
   }
-  if (id && !existing) return <Missing label="stat block" onBack={() => goLibrary('statBlocks')} />;
+  if (id && !existing) return <Missing label="stat block" onBack={goBack} />;
 
   const patch = (partial: Partial<StatBlock>) => setStat((current) => ({ ...current, ...partial }));
   const dirty = JSON.stringify(stat) !== baseline;
   const displayName = stat.name.trim() || 'Untitled creature';
   const requestCancel = () => {
     if (!id || dirty) setDiscarding(true);
-    else goLibrary('statBlocks');
+    else goBack();
   };
   const save = () => {
     const next = { ...stat, name: displayName };
@@ -80,7 +82,7 @@ export function StatBlockEditor({ id }: { id?: string }) {
         ) : null}
       </WorkspaceHeader>
       {discarding ? (
-        <DiscardDialog name={displayName} onKeep={() => setDiscarding(false)} onDiscard={() => goLibrary('statBlocks')} />
+        <DiscardDialog name={displayName} onKeep={() => setDiscarding(false)} onDiscard={goBack} />
       ) : null}
       <div className="editor-layout">
         <form
@@ -89,22 +91,33 @@ export function StatBlockEditor({ id }: { id?: string }) {
         >
           {!id ? (
             <section className="form-card" data-testid="official-template">
-              <h3>Start from an official creature</h3>
-              <p className="hint">Optional. Pick an SRD creature to prefill this draft. Nothing is saved until you press Save.</p>
+              <h3>Start from a template</h3>
+              <p className="hint">Optional. Pick a custom creature or an SRD creature to prefill this draft. Nothing is saved until you press Save.</p>
+              <div className="stat-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={templateTab === 'custom'} className={templateTab === 'custom' ? 'on' : ''} onClick={() => setTemplateTab('custom')}>
+                  Custom
+                </button>
+                <button type="button" role="tab" aria-selected={templateTab === 'wotc'} className={templateTab === 'wotc' ? 'on' : ''} onClick={() => setTemplateTab('wotc')}>
+                  WotC
+                </button>
+              </div>
               <div className="add-row">
-                <input aria-label="Search official creatures" placeholder="Search WotC creatures" value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} />
+                <input aria-label="Search templates" placeholder={templateTab === 'custom' ? 'Search custom creatures' : 'Search WotC creatures'} value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} />
                 <select
-                  aria-label="Official template"
+                  aria-label="Creature template"
                   defaultValue=""
                   onChange={(event) => {
-                    const source = officialMonsters.find((entry) => entry.id === event.target.value);
+                    const source =
+                      templateTab === 'custom'
+                        ? library.statBlocks.find((entry) => entry.id === event.target.value)
+                        : officialMonsters.find((entry) => entry.id === event.target.value);
                     if (!source) return;
-                    const draft = copyOfficialStat(source);
-                    setStat({ ...draft, name: source.name });
+                    const draft = templateTab === 'wotc' ? copyOfficialStat(source) : structuredClone(source);
+                    setStat({ ...draft, id: stat.id, name: source.name, createdAt: stat.createdAt });
                   }}
                 >
                   <option value="">Choose a template</option>
-                  {officialMonsters
+                  {(templateTab === 'custom' ? library.statBlocks : officialMonsters)
                     .filter((entry) => entry.name.toLowerCase().includes(templateQuery.trim().toLowerCase()))
                     .slice(0, 40)
                     .map((entry) => (
@@ -119,7 +132,16 @@ export function StatBlockEditor({ id }: { id?: string }) {
           <section className="form-card" id="sec-identity">
             <h3>Identity</h3>
             <div className="image-field">
-              {stat.image ? <img className="creature-portrait" src={stat.image} alt="" /> : <p className="hint">No portrait yet.</p>}
+              {stat.image ? (
+                <PortraitPan
+                  src={stat.image}
+                  focus={stat.imageFocus ?? { x: 50, y: 50 }}
+                  onChange={(imageFocus) => patch({ imageFocus })}
+                />
+              ) : (
+                <p className="hint">No portrait yet.</p>
+              )}
+              <p className="hint">Recommended portrait: 1024×768 pixels, 4:3. Drag the preview or use the sliders to choose the visible part.</p>
               <label className="btn leather small">
                 {stat.image ? 'Replace image' : 'Upload image'}
                 <input
@@ -165,10 +187,10 @@ export function StatBlockEditor({ id }: { id?: string }) {
           <section className="form-card">
             <h3>Armor, hit points, speed</h3>
             <div className="form-grid">
-              <NumberField label="Armor class" value={stat.ac} onChange={(ac) => patch({ ac })} />
+              <NumberField label="Armor class" value={stat.ac} fallback={10} onChange={(ac) => patch({ ac })} />
               <Field label="Armor note" value={stat.acNote} onChange={(acNote) => patch({ acNote })} placeholder="leather armor, shield" />
-              <NumberField label="Hit points" value={stat.hp} onChange={(hp) => patch({ hp })} />
-              <Field label="Hit dice" value={stat.hitDice} onChange={(hitDice) => patch({ hitDice })} placeholder="2d6" />
+              <NumberField label="Hit points" value={stat.hp} fallback={1} onChange={(hp) => patch({ hp })} />
+              <HitDiceField value={stat.hitDice} onChange={(hitDice) => patch({ hitDice })} />
             </div>
             <div className="form-grid speeds">
               <NumberField label="Walk" value={stat.speeds.walk} onChange={(walk) => patch({ speeds: { ...stat.speeds, walk } })} />
@@ -195,13 +217,12 @@ export function StatBlockEditor({ id }: { id?: string }) {
                   <span>
                     {ABILITY_SHORT[key]} {formatMod(abilityMod(stat.abilities[key]))}
                   </span>
-                  <input
-                    type="number"
+                  <DraftNumber
+                    label={`${ABILITY_SHORT[key]} score`}
                     value={stat.abilities[key]}
-                    onChange={(event) => {
-                      if (!Number.isFinite(event.target.valueAsNumber)) return;
-                      patch({ abilities: { ...stat.abilities, [key]: Math.trunc(event.target.valueAsNumber) } });
-                    }}
+                    fallback={1}
+                    min={1}
+                    onChange={(score) => patch({ abilities: { ...stat.abilities, [key]: score } })}
                   />
                 </label>
               ))}
@@ -258,16 +279,21 @@ export function StatBlockEditor({ id }: { id?: string }) {
               <Field label="Damage resistances" value={stat.damageResistances} onChange={(damageResistances) => patch({ damageResistances })} />
               <Field label="Damage immunities" value={stat.damageImmunities} onChange={(damageImmunities) => patch({ damageImmunities })} />
               <Field label="Condition immunities" value={stat.conditionImmunities} onChange={(conditionImmunities) => patch({ conditionImmunities })} />
-              <Field label="Senses" value={stat.senses} onChange={(senses) => patch({ senses })} placeholder="darkvision 60 ft." />
+              <SensesEditor value={stat.senses} onChange={(senses) => patch({ senses })} />
               <label className="field">
                 <span>Passive Perception</span>
                 <input
                   type="number"
+                  aria-label="Passive Perception"
                   placeholder="Automatic"
                   value={stat.passivePerception ?? ''}
                   onChange={(event) => {
                     const raw = event.target.value.trim();
-                    patch({ passivePerception: raw === '' ? null : Math.trunc(event.target.valueAsNumber) });
+                    if (raw === '') {
+                      patch({ passivePerception: null });
+                      return;
+                    }
+                    if (Number.isFinite(event.target.valueAsNumber)) patch({ passivePerception: Math.trunc(event.target.valueAsNumber) });
                   }}
                 />
                 <small>Blank uses 10 + Wisdom, or 10 + the Perception skill if one is listed.</small>
@@ -337,7 +363,16 @@ export function StatBlockEditor({ id }: { id?: string }) {
             />
           </section>
           <section className="form-card">
-            <AreaField label="Lair action introduction" value={stat.lairIntro} onChange={(lairIntro) => patch({ lairIntro })} />
+            <label className="field">
+              <span>Lair action introduction</span>
+              <FormatBar target="lair-intro" value={stat.lairIntro} onChange={(lairIntro) => patch({ lairIntro })} />
+              <textarea
+                rows={3}
+                data-format="lair-intro"
+                value={stat.lairIntro}
+                onChange={(event) => patch({ lairIntro: event.target.value })}
+              />
+            </label>
             <FeatureEditor title="Lair actions" features={stat.lairActions} onChange={(lairActions) => patch({ lairActions })} bare />
           </section>
         </form>
@@ -362,7 +397,7 @@ export function StatBlockEditor({ id }: { id?: string }) {
                 className="btn danger"
                 onClick={() => {
                   update((lib) => ({ ...lib, statBlocks: lib.statBlocks.filter((entry) => entry.id !== stat.id) }));
-                  goLibrary('statBlocks');
+                  goBack();
                 }}
               >
                 Delete
@@ -375,13 +410,15 @@ export function StatBlockEditor({ id }: { id?: string }) {
   );
 }
 
+const SKILL_NAMES = [...SKILL_ABILITIES.map((skill) => skill.name)].sort((a, b) => a.localeCompare(b));
+
 function SkillEditor({ stat, onChange }: { stat: StatBlock; onChange: (skills: StatBlock['skills']) => void }) {
-  const [draft, setDraft] = useState('Stealth');
+  const [draft, setDraft] = useState('');
   return (
     <div className="stack">
       {stat.skills.map((skill, index) => (
         <div key={skill.id} className="inline-edit">
-          <input
+          <select
             aria-label="Skill name"
             value={skill.name}
             onChange={(event) => {
@@ -389,15 +426,19 @@ function SkillEditor({ stat, onChange }: { stat: StatBlock; onChange: (skills: S
               skills[index] = { ...skill, name: event.target.value };
               onChange(skills);
             }}
-          />
-          <input
-            aria-label={`${skill.name || 'Skill'} modifier`}
-            type="number"
+          >
+            {!SKILL_NAMES.includes(skill.name) && skill.name ? <option value={skill.name}>{skill.name}</option> : null}
+            {SKILL_NAMES.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          <DraftNumber
+            label={`${skill.name || 'Skill'} modifier`}
             value={skill.modifier}
-            onChange={(event) => {
-              if (!Number.isFinite(event.target.valueAsNumber)) return;
+            fallback={0}
+            onChange={(modifier) => {
               const skills = stat.skills.slice();
-              skills[index] = { ...skill, modifier: Math.trunc(event.target.valueAsNumber) };
+              skills[index] = { ...skill, modifier };
               onChange(skills);
             }}
           />
@@ -407,26 +448,168 @@ function SkillEditor({ stat, onChange }: { stat: StatBlock; onChange: (skills: S
         </div>
       ))}
       <div className="inline-edit">
-        <input list="skill-names" value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="New skill" />
-        <datalist id="skill-names">
-          {SKILL_ABILITIES.map((skill) => (
-            <option key={skill.name} value={skill.name} />
+        <select aria-label="New skill" value={draft} onChange={(event) => setDraft(event.target.value)}>
+          <option value="">Select skill…</option>
+          {SKILL_NAMES.map((name) => (
+            <option key={name}>{name}</option>
           ))}
-        </datalist>
+        </select>
         <button
           type="button"
           className="btn leather small"
           onClick={() => {
             const name = draft.trim();
             if (!name) return;
-            const known = SKILL_ABILITIES.find((skill) => skill.name.toLowerCase() === name.toLowerCase());
+            const known = SKILL_ABILITIES.find((skill) => skill.name === name);
             const modifier = known ? abilityMod(stat.abilities[known.ability]) + statProficiency(stat) : 0;
             onChange([...stat.skills, { id: uid(), name, modifier }]);
+            setDraft('');
           }}
         >
           Add skill
         </button>
       </div>
+    </div>
+  );
+}
+
+function HitDiceField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const parsed = parseHitDice(value);
+  const dice = STANDARD_DICE.includes(parsed.die as (typeof STANDARD_DICE)[number]) ? [...STANDARD_DICE] : [...STANDARD_DICE, parsed.die].sort((a, b) => a - b);
+  return (
+    <label className="field">
+      <span>Hit dice</span>
+      <div className="hit-dice">
+        <DraftNumber label="Number of hit dice" value={parsed.count} fallback={1} min={0} onChange={(count) => onChange(formatHitDice(count, parsed.die, parsed.extra))} />
+        <span className="hit-dice-d">d</span>
+        <select
+          aria-label="Hit die size"
+          value={parsed.die}
+          onChange={(event) => onChange(formatHitDice(parsed.count, Number(event.target.value), parsed.extra))}
+        >
+          {dice.map((die) => (
+            <option key={die} value={die}>
+              {die}
+            </option>
+          ))}
+        </select>
+      </div>
+      {parsed.extra ? <small>Kept {parsed.extra} from the saved hit dice.</small> : null}
+    </label>
+  );
+}
+
+function SensesEditor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const parsed = parseSenses(value);
+  const write = (rows: typeof parsed.rows, leftover = parsed.leftover) => onChange(formatSenses(rows, leftover));
+  return (
+    <div className="field">
+      <span>Senses</span>
+      {parsed.rows.map((row, index) => (
+        <div key={`${row.name}-${index}`} className="inline-edit">
+          <select
+            aria-label="Sense"
+            value={row.name}
+            onChange={(event) => {
+              const rows = parsed.rows.slice();
+              rows[index] = { ...row, name: event.target.value };
+              write(rows);
+            }}
+          >
+            <option value="">Select sense…</option>
+            {SENSE_NAMES.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          <DraftNumber
+            label={`${row.name || 'Sense'} feet`}
+            value={row.feet}
+            fallback={0}
+            step={5}
+            min={0}
+            onChange={(feet) => {
+              const rows = parsed.rows.slice();
+              rows[index] = { ...row, feet };
+              write(rows);
+            }}
+          />
+          <button type="button" className="btn danger small" onClick={() => write(parsed.rows.filter((_, rowIndex) => rowIndex !== index))}>
+            Remove
+          </button>
+        </div>
+      ))}
+      <button type="button" className="btn leather small" onClick={() => write([...parsed.rows, { name: 'Darkvision', feet: 60 }])}>
+        Add sense
+      </button>
+      {parsed.leftover.length ? <small>Also kept: {parsed.leftover.join(', ')}</small> : null}
+    </div>
+  );
+}
+
+function PortraitPan({ src, focus, onChange }: { src: string; focus: { x: number; y: number }; onChange: (focus: { x: number; y: number }) => void }) {
+  const drag = useRef<{ x: number; y: number; focus: { x: number; y: number } } | null>(null);
+  return (
+    <div className="portrait-pan">
+      <img
+        className="creature-portrait pan-target"
+        src={src}
+        alt=""
+        style={{ objectPosition: `${focus.x}% ${focus.y}%` }}
+        onPointerDown={(event) => {
+          drag.current = { x: event.clientX, y: event.clientY, focus };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (!drag.current) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          const x = Math.min(100, Math.max(0, drag.current.focus.x - ((event.clientX - drag.current.x) / box.width) * 100));
+          const y = Math.min(100, Math.max(0, drag.current.focus.y - ((event.clientY - drag.current.y) / box.height) * 100));
+          onChange({ x: Math.round(x), y: Math.round(y) });
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+      />
+      <label className="field">
+        <span>Horizontal position</span>
+        <input aria-label="Horizontal position" type="range" min={0} max={100} value={focus.x} onChange={(event) => onChange({ ...focus, x: Number(event.target.value) })} />
+      </label>
+      <label className="field">
+        <span>Vertical position</span>
+        <input aria-label="Vertical position" type="range" min={0} max={100} value={focus.y} onChange={(event) => onChange({ ...focus, y: Number(event.target.value) })} />
+      </label>
+    </div>
+  );
+}
+
+function FormatBar({ target, value, onChange }: { target: string; value: string; onChange: (value: string) => void }) {
+  const apply = (kind: 'bold' | 'italic' | 'bullet') => {
+    const area = document.querySelector<HTMLTextAreaElement>(`[data-format="${target}"]`);
+    const start = area?.selectionStart ?? value.length;
+    const end = area?.selectionEnd ?? value.length;
+    const selected = value.slice(start, end) || (kind === 'bullet' ? 'Item' : 'text');
+    const insert =
+      kind === 'bold'
+        ? `**${selected}**`
+        : kind === 'italic'
+          ? `*${selected}*`
+          : `${start > 0 && value[start - 1] !== '\n' ? '\n' : ''}${selected
+              .split('\n')
+              .map((line) => `- ${line.replace(/^[-*]\s+/, '')}`)
+              .join('\n')}`;
+    onChange(`${value.slice(0, start)}${insert}${value.slice(end)}`);
+  };
+  return (
+    <div className="format-bar">
+      <button type="button" className="btn leather small" onMouseDown={(event) => event.preventDefault()} onClick={() => apply('bold')}>
+        Bold
+      </button>
+      <button type="button" className="btn leather small" onMouseDown={(event) => event.preventDefault()} onClick={() => apply('italic')}>
+        Italic
+      </button>
+      <button type="button" className="btn leather small" onMouseDown={(event) => event.preventDefault()} onClick={() => apply('bullet')}>
+        Bullet list
+      </button>
     </div>
   );
 }
@@ -469,11 +652,17 @@ function FeatureEditor({
               Remove
             </button>
           </div>
+          <FormatBar
+            target={feature.id}
+            value={feature.text}
+            onChange={(text) => replace(features, index, { ...feature, text }, onChange)}
+          />
           <textarea
             rows={3}
+            data-format={feature.id}
             aria-label={`${title} description`}
             value={feature.text}
-            placeholder="Description"
+            placeholder="Description. Use **bold**, *italics*, and lines that start with - for bullets."
             onChange={(event) => replace(features, index, { ...feature, text: event.target.value }, onChange)}
           />
           <UseEditor use={feature.use} onChange={(use) => replace(features, index, { ...feature, use }, onChange)} />

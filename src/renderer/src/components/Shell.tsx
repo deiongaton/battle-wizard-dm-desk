@@ -4,6 +4,7 @@ import { saveJsonFile } from '../persistence';
 import type { LibraryFile, StatBlock } from '../../../shared/types';
 import { useLibrary } from '../store';
 import { Modal } from './Modal';
+import { UpdateBanner } from './UpdateBanner';
 
 interface IoApi {
   exportLibrary: () => Promise<void>;
@@ -30,6 +31,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const [pending, setPending] = useState<LibraryFile | null>(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
+  const [updateCheck, setUpdateCheck] = useState(0);
+  const [appVersion, setAppVersion] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const creatureFileRef = useRef<HTMLInputElement>(null);
   const libraryRef = useRef(library);
@@ -127,6 +130,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return window.mythwright.onMenu((action) => {
       if (action === 'export') void exportLibrary();
       if (action === 'import') void beginImport();
+      if (action === 'check-updates') setUpdateCheck((count) => count + 1);
     });
   }, []);
 
@@ -166,11 +170,20 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
         </nav>
       </header>
+      <UpdateBanner manualCheck={updateCheck} onVersion={setAppVersion} />
       <main>{children}</main>
       <footer className="statusbar">
         <span className={saveState === 'error' ? 'save bad' : 'save'}>{saveError ?? saveLabel}</span>
         <span className="path">
           {userDataPath ? `Stored in ${userDataPath}` : 'Stored with the app'}
+        </span>
+        <span className="version-chip">
+          {appVersion ? `v${appVersion}` : ''}
+          {window.mythwright ? (
+            <button type="button" className="btn leather small" onClick={() => setUpdateCheck((count) => count + 1)}>
+              Check for Updates
+            </button>
+          ) : null}
         </span>
       </footer>
       {toast ? <div className="toast">{toast}</div> : null}

@@ -10,7 +10,7 @@ function screenOf(saved?: DmScreenData): DmScreenData {
 }
 
 export function DmScreenPage() {
-  const { library, update, goLibrary } = useLibrary();
+  const { library, update, goBack } = useLibrary();
   const screen = screenOf(library.dmScreen);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -52,8 +52,8 @@ export function DmScreenPage() {
   return (
     <div className="dm-screen" data-testid="dm-screen" ref={screenRef}>
       <div className="workspace-head">
-        <button type="button" className="btn leather" onClick={() => goLibrary()}>
-          Back to Main Menu
+        <button type="button" className="btn leather" onClick={() => goBack()}>
+          Back
         </button>
         <button type="button" className="btn leather" data-testid="dm-fullscreen" onClick={toggleFullscreen}>
           {fullscreen ? 'Exit full screen' : 'Full screen'}
@@ -104,9 +104,22 @@ export function DmScreenPage() {
             <textarea rows={5} value={draftBody} onChange={(event) => setDraftBody(event.target.value)} />
             <small>Use **bold**, lines that start with - for bullets, and | tables | like | this |.</small>
           </label>
-          <button type="submit" className="btn brass">
-            Save panel
-          </button>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn leather"
+              onClick={() => {
+                setDraftTitle('House rule');
+                setDraftBody('- Write a reminder here.');
+                setAdding(false);
+              }}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn brass">
+              Save panel
+            </button>
+          </div>
         </form>
       ) : null}
       <div className="dm-grid">

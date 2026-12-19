@@ -48,7 +48,8 @@ export function PcEditor({ id }: { id?: string }) {
         <Field label="Name" value={pc.name} onChange={(name) => patch({ name })} />
         <div className="form-grid">
           <NumberField label="Level" min={1} max={20} value={pc.level} onChange={(level) => patch({ level: Math.min(20, Math.max(1, level)) })} />
-          <NumberField label="Maximum hit points" value={pc.maxHp} min={1} onChange={(maxHp) => patch({ maxHp })} />
+          <NumberField label="Maximum hit points" value={pc.maxHp} min={1} onChange={(maxHp) => patch({ maxHp, currentHp: Math.min(pc.currentHp, maxHp) })} />
+          <NumberField label="Current hit points" value={pc.currentHp} onChange={(currentHp) => patch({ currentHp })} />
           <NumberField label="Armor class" value={pc.ac} onChange={(ac) => patch({ ac })} />
           <NumberField
             label="Dexterity score"

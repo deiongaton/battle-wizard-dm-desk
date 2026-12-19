@@ -278,6 +278,8 @@ export function multiplierFor(monsterCount: number, partySize: number): number {
 export interface EncounterBudget {
   monsterCount: number;
   rawXp: number;
+  allyXp: number;
+  allyCount: number;
   multiplier: number;
   adjustedXp: number;
   partySize: number;
@@ -297,6 +299,8 @@ export function encounterBudget(
   const lines: EncounterBudget['lines'] = [];
   let monsterCount = 0;
   let rawXp = 0;
+  let allyXp = 0;
+  let allyCount = 0;
   let missing = 0;
   for (const row of encounter.creatures) {
     const count = Math.max(0, Math.trunc(row.count));
@@ -306,10 +310,17 @@ export function encounterBudget(
       continue;
     }
     const xp = statXp(stat);
+    if (row.ally) {
+      allyCount += count;
+      allyXp += xp * count;
+      lines.push({ name: `${stat.name || 'Creature'} (ally)`, count, xp });
+      continue;
+    }
     monsterCount += count;
     rawXp += xp * count;
     lines.push({ name: stat.name || 'Creature', count, xp });
   }
+  const threatXp = Math.max(0, rawXp - allyXp);
   const linkedPcs = encounter.pcIds
     .map((id) => pcs.find((pc) => pc.id === id))
     .filter((pc): pc is PlayerCharacter => Boolean(pc));
@@ -319,7 +330,7 @@ export function encounterBudget(
   const partySize = characterLevels ? characterLevels.length : (encounter.partySizeOverride ?? 0);
   const partyLevel = Math.min(20, Math.max(1, Math.trunc(encounter.partyLevel || 1)));
   const multiplier = multiplierFor(monsterCount, partySize);
-  const adjustedXp = rawXp * multiplier;
+  const adjustedXp = threatXp * multiplier;
   const thresholds = characterLevels
     ? characterLevels.reduce(
         (sum, pc) => {
@@ -352,6 +363,8 @@ export function encounterBudget(
   return {
     monsterCount,
     rawXp,
+    allyXp,
+    allyCount,
     multiplier,
     adjustedXp,
     partySize,

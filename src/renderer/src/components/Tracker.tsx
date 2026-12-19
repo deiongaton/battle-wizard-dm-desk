@@ -37,8 +37,23 @@ export function Tracker({ id }: { id?: string }) {
   if (!combat) return <Missing label="combat" onBack={() => goLibrary('combats')} />;
 
   const commit = (next: Combat) => {
-    if (id) update((lib) => saveCombat(lib, next));
-    else setDraft(next);
+    if (!id) {
+      setDraft(next);
+      return;
+    }
+    update((lib) => {
+      let saved = saveCombat(lib, next);
+      for (const state of next.pcs) {
+        if (!state.pcId) continue;
+        const pc = saved.pcs.find((entry) => entry.id === state.pcId);
+        if (!pc || pc.currentHp === state.currentHp) continue;
+        saved = {
+          ...saved,
+          pcs: saved.pcs.map((entry) => (entry.id === pc.id ? { ...entry, currentHp: state.currentHp } : entry)),
+        };
+      }
+      return saved;
+    });
   };
   const displayName = combat.name.trim() || 'Untitled combat';
   const requestCancel = () => {
@@ -144,7 +159,10 @@ export function Tracker({ id }: { id?: string }) {
               return (
                 <li key={instanceId} className={`${isTurn ? 'is-turn' : ''} ${isView ? 'is-view' : ''}`.trim()}>
                   <button type="button" className="who" onClick={() => commit({ ...combat, viewId: isTurn ? null : instanceId })}>
-                    <span>{name}</span>
+                    <span>
+                      {name}
+                      {rowCreature?.ally ? <em className="ally-tag"> Ally</em> : null}
+                    </span>
                     {isTurn ? <em>Turn</em> : null}
                   </button>
                   <label>

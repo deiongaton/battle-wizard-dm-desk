@@ -134,6 +134,7 @@ export function createStatBlock(partial: Partial<StatBlock> = {}): StatBlock {
       "On initiative count 20 (losing initiative ties), the creature can take one of the following lair actions. It can't use the same effect two rounds in a row.",
     spellcasting: emptySpellcasting(),
     image: null,
+    imageFocus: { x: 50, y: 50 },
     createdAt: SEEDED_AT,
     updatedAt: SEEDED_AT,
   };
@@ -157,6 +158,7 @@ export function createPc(partial: Partial<PlayerCharacter> = {}): PlayerCharacte
     name: partial.name ?? 'New Character',
     level: partial.level ?? 1,
     maxHp: partial.maxHp ?? 10,
+    currentHp: partial.currentHp ?? partial.maxHp ?? 10,
     ac: partial.ac ?? 10,
     dexScore: partial.dexScore ?? 10,
     notes: partial.notes ?? '',
@@ -205,7 +207,7 @@ export function pcStateFrom(pc: PlayerCharacter, instanceId = uid()): PcState {
     pcId: pc.id,
     name: pc.name,
     maxHp: pc.maxHp,
-    currentHp: pc.maxHp,
+    currentHp: pc.currentHp,
     tempHp: 0,
     ac: pc.ac,
     modifiedAc: pc.ac,
@@ -368,7 +370,7 @@ export function createCombatFromEncounter(lib: LibraryFile, encounter: Encounter
     if (!stat || !plan) continue;
     snapshots[stat.id] = structuredClone(stat);
     for (const label of plan.labels) {
-      creatures.push(blankCreatureState(stat, label));
+      creatures.push({ ...blankCreatureState(stat, label), ally: Boolean(row.ally) });
     }
   }
   const pcs: PcState[] = [];
@@ -680,6 +682,15 @@ function normalizeSpeeds(raw: unknown): Speeds {
   };
 }
 
+function creatureFocus(value: unknown): { x: number; y: number } {
+  const record = asRecord(value);
+  const clamp = (n: unknown) => {
+    const parsed = typeof n === 'number' && Number.isFinite(n) ? n : 50;
+    return Math.min(100, Math.max(0, parsed));
+  };
+  return { x: clamp(record?.x), y: clamp(record?.y) };
+}
+
 function creatureImage(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   if (!/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(value)) return null;
@@ -735,6 +746,7 @@ export function normalizeStat(raw: unknown): StatBlock | null {
     lairIntro: str(record.lairIntro),
     spellcasting: normalizeSpellcasting(record.spellcasting),
     image: creatureImage(record.image),
+    imageFocus: creatureFocus(record.imageFocus),
     createdAt: str(record.createdAt) || nowIso(),
     updatedAt: str(record.updatedAt) || nowIso(),
   });
@@ -748,6 +760,7 @@ function normalizePc(raw: unknown): PlayerCharacter | null {
     name: str(record.name) || 'Unnamed character',
     level: Math.min(20, Math.max(1, int(record.level, 1))),
     maxHp: int(record.maxHp, 1),
+    currentHp: record.currentHp == null ? int(record.maxHp, 1) : int(record.currentHp, int(record.maxHp, 1)),
     ac: int(record.ac, 10),
     dexScore: int(record.dexScore, 10),
     notes: str(record.notes),
@@ -768,6 +781,7 @@ function normalizeEncounter(raw: unknown): Encounter | null {
             id: str(row.id) || uid(),
             statBlockId: str(row.statBlockId),
             count: Math.min(40, Math.max(1, int(row.count, 1))),
+            ally: Boolean(row.ally),
           },
         ];
       })
@@ -810,6 +824,7 @@ function normalizeCreatureState(raw: unknown): CreatureState | null {
     instanceId: str(record.instanceId) || uid(),
     statBlockId: str(record.statBlockId),
     displayName: str(record.displayName) || 'Creature',
+    ally: Boolean(record.ally),
     initiative: intOrNull(record.initiative),
     currentHp: int(record.currentHp, 0),
     currentAc: int(record.currentAc, 10),

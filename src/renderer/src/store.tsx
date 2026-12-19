@@ -9,9 +9,27 @@ export type RecordKind = 'stat' | 'encounter' | 'pc' | 'combat';
 export type ViewMode = 'view' | 'edit';
 export type View =
   | { name: 'library' }
+  | { name: 'panel'; section: Section }
   | { name: RecordKind; id: string; mode: ViewMode }
   | { name: 'new'; kind: RecordKind }
   | { name: 'dm-screen' };
+
+export interface StatPlace {
+  query: string;
+  band: string;
+  typeFilter: string;
+  sort: 'name' | 'cr';
+  tab: 'custom' | 'wotc';
+  scroll: number;
+}
+
+export interface ListPlace {
+  query: string;
+  scroll: number;
+}
+
+const DEFAULT_STAT_PLACE: StatPlace = { query: '', band: 'all', typeFilter: 'all', sort: 'name', tab: 'custom', scroll: 0 };
+const DEFAULT_LIST_PLACE: ListPlace = { query: '', scroll: 0 };
 
 interface StoreValue {
   library: LibraryFile;
@@ -21,6 +39,12 @@ interface StoreValue {
   userDataPath: string;
   view: View;
   section: Section;
+  statPlace: StatPlace;
+  listPlace: Record<'encounters' | 'pcs' | 'combats', ListPlace>;
+  setStatPlace: (place: Partial<StatPlace>) => void;
+  setListPlace: (section: 'encounters' | 'pcs' | 'combats', place: Partial<ListPlace>) => void;
+  goBack: () => void;
+  openPanel: (section: Section) => void;
   update: (recipe: (library: LibraryFile) => LibraryFile) => void;
   replaceLibrary: (library: LibraryFile) => void;
   goLibrary: (section?: Section) => void;
@@ -46,6 +70,7 @@ function parseHash(hash: string): View | null {
   if (!cleaned) return null;
   const [name, id = '', mode = ''] = cleaned.split('/');
   if (name === 'library') return { name: 'library' };
+  if (name === 'panel' && (id === 'statBlocks' || id === 'encounters' || id === 'pcs' || id === 'combats')) return { name: 'panel', section: id };
   if (name === 'dm-screen') return { name: 'dm-screen' };
   if (name === 'new' && isRecordKind(id)) return { name: 'new', kind: id };
   if (isRecordKind(name) && id) {
@@ -56,13 +81,16 @@ function parseHash(hash: string): View | null {
 
 function hashFor(view: View): string {
   if (view.name === 'library') return '#/library';
+  if (view.name === 'panel') return `#/panel/${view.section}`;
   if (view.name === 'dm-screen') return '#/dm-screen';
   if (view.name === 'new') return `#/new/${view.kind}`;
   return `#/${view.name}/${encodeURIComponent(view.id)}${view.mode === 'edit' ? '/edit' : ''}`;
 }
 
 function sessionFrom(view: View, section: Section): SessionFile {
-  if (view.name === 'library' || view.name === 'new' || view.name === 'dm-screen') return { view: 'library', section };
+  if (view.name === 'library' || view.name === 'panel' || view.name === 'new' || view.name === 'dm-screen') {
+    return { view: 'library', section: view.name === 'panel' ? view.section : section };
+  }
   return { view: view.name, id: view.id, mode: view.mode, section };
 }
 
@@ -94,6 +122,7 @@ function titleFor(view: View, library: LibraryFile): string {
     if (view.name === 'new') return 'New';
     if (view.name === 'dm-screen') return 'DM Screen';
     if (view.name === 'library') return 'Library';
+    if (view.name === 'panel') return view.section === 'statBlocks' ? 'Stat blocks' : view.section === 'encounters' ? 'Encounters' : view.section === 'pcs' ? 'Characters' : 'Combats';
     if (view.name === 'stat') return resolveStat(library.statBlocks, view.id)?.name;
     if (view.name === 'encounter') return library.encounters.find((entry) => entry.id === view.id)?.name;
     if (view.name === 'pc') return library.pcs.find((entry) => entry.id === view.id)?.name;
@@ -110,6 +139,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [userDataPath, setUserDataPath] = useState('');
   const [view, setView] = useState<View>({ name: 'library' });
   const [section, setSection] = useState<Section>('statBlocks');
+  const [statPlace, setStatPlaceState] = useState<StatPlace>(DEFAULT_STAT_PLACE);
+  const [listPlace, setListPlaceState] = useState<Record<'encounters' | 'pcs' | 'combats', ListPlace>>({
+    encounters: DEFAULT_LIST_PLACE,
+    pcs: DEFAULT_LIST_PLACE,
+    combats: DEFAULT_LIST_PLACE,
+  });
+  const historyRef = useRef<Array<{ view: View; section: Section; statPlace: StatPlace; listPlace: Record<'encounters' | 'pcs' | 'combats', ListPlace> }>>([]);
+  const statPlaceRef = useRef(statPlace);
+  const listPlaceRef = useRef(listPlace);
+  statPlaceRef.current = statPlace;
+  listPlaceRef.current = listPlace;
   const libraryRef = useRef(library);
   const viewRef = useRef(view);
   const sectionRef = useRef(section);
@@ -210,6 +250,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('beforeunload', flush);
   }, []);
 
+  const remember = () => {
+    historyRef.current.push({
+      view: viewRef.current,
+      section: sectionRef.current,
+      statPlace: { ...statPlaceRef.current },
+      listPlace: {
+        encounters: { ...listPlaceRef.current.encounters },
+        pcs: { ...listPlaceRef.current.pcs },
+        combats: { ...listPlaceRef.current.combats },
+      },
+    });
+  };
   const value: StoreValue = {
     library,
     booted,
@@ -218,33 +270,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     userDataPath,
     view,
     section,
+    statPlace,
+    listPlace,
+    setStatPlace: (place) => setStatPlaceState((current) => ({ ...current, ...place })),
+    setListPlace: (key, place) => setListPlaceState((current) => ({ ...current, [key]: { ...current[key], ...place } })),
+    goBack: () => {
+      const previous = historyRef.current.pop();
+      if (!previous) {
+        setView({ name: 'library' });
+        return;
+      }
+      setSection(previous.section);
+      setStatPlaceState(previous.statPlace);
+      setListPlaceState(previous.listPlace);
+      setView(previous.view);
+    },
+    openPanel: (nextSection) => {
+      remember();
+      setSection(nextSection);
+      setView({ name: 'panel', section: nextSection });
+    },
     update: (recipe) => setLibrary((current) => recipe(current)),
     replaceLibrary: (next) => setLibrary(next),
     goLibrary: (nextSection) => {
+      remember();
       if (nextSection) setSection(nextSection);
       setView({ name: 'library' });
     },
     openStat: (id, mode = 'view') => {
+      remember();
       setSection('statBlocks');
       setView({ name: 'stat', id, mode });
     },
     openEncounter: (id, mode = 'view') => {
+      remember();
       setSection('encounters');
       setView({ name: 'encounter', id, mode });
     },
     openPc: (id, mode = 'view') => {
+      remember();
       setSection('pcs');
       setView({ name: 'pc', id, mode });
     },
     openCombat: (id, mode = 'view') => {
+      remember();
       setSection('combats');
       setView({ name: 'combat', id, mode });
     },
     openNew: (kind) => {
+      remember();
       setSection(kind === 'stat' ? 'statBlocks' : kind === 'encounter' ? 'encounters' : kind === 'pc' ? 'pcs' : 'combats');
       setView({ name: 'new', kind });
     },
-    openDmScreen: () => setView({ name: 'dm-screen' }),
+    openDmScreen: () => {
+      remember();
+      setView({ name: 'dm-screen' });
+    },
     setSection,
   };
 
