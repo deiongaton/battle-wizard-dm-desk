@@ -1,7 +1,7 @@
 {
   "name": "battle-wizard",
   "productName": "Battle Wizard DM Desk",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Battle Wizard DM Desk: a D&D 5e stat block library, encounter builder, combat tracker and DM screen for Windows.",
   "author": "Deion",
   "private": true,
